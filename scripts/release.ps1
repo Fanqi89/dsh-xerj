@@ -423,8 +423,12 @@ try {
 
   $existingStatus = Invoke-Curl -Method GET -Url "$apiBase/tags/$newTag" -ResponseFile $responseFile
   if ($existingStatus -eq 200) {
-    Write-Host '  release already exists, updating its notes'
-    $status = Invoke-Curl -Method PATCH -Url "$apiBase/tags/$newTag" -BodyFile $payloadFile -ResponseFile $responseFile
+    # Update-by-tag does not exist in the GitHub API; PATCH takes the numeric release id.
+    $existing = (Read-TextFile $responseFile) | ConvertFrom-Json
+    $releaseId = $existing.id
+    if (-not $releaseId) { throw 'the existing release has no id in the API response' }
+    Write-Host "  release already exists (id $releaseId), updating its notes"
+    $status = Invoke-Curl -Method PATCH -Url "$apiBase/$releaseId" -BodyFile $payloadFile -ResponseFile $responseFile
   } elseif ($existingStatus -eq 404) {
     $status = Invoke-Curl -Method POST -Url $apiBase -BodyFile $payloadFile -ResponseFile $responseFile
   } else {
