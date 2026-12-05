@@ -19,6 +19,7 @@ import { probeNode, humanBytes } from './lib/probe.mjs'
 import { installXerj, installedVersion, targetInfo, defaultVersion, pruneOldBinaries } from './lib/install.mjs'
 import { startNode, stopNode, nodeStatus, readNodeLog, findPortOwner } from './lib/node.mjs'
 import { run } from './lib/run.mjs'
+import { createUiApi, makeGuard, ROUTES, EMBED_MODES } from './lib/ui.mjs'
 import {
   EXE,
   SERVER_NAME,
@@ -262,6 +263,11 @@ function nodeTool(settings) {
       properties: {
         action: { type: 'string', enum: ['status', 'start', 'stop', 'logs'], description: 'What to do (default "status").' },
         lines: { type: 'integer', description: 'How many log lines "logs"/"start" returns (default 60, max 400).' },
+        embedMode: {
+          type: 'string',
+          enum: EMBED_MODES,
+          description: 'Embedding backend for "start": auto (XERJ default), lexical, neural or proxy. Changing it on a running node needs a restart, and the existing vector index must be rebuilt.',
+        },
       },
       required: ['action'],
     },
@@ -287,8 +293,9 @@ function nodeTool(settings) {
       const lines = Math.min(400, Math.max(1, Number.isFinite(args?.lines) ? Math.trunc(args.lines) : 60))
       if (action === 'start') {
         const resolved = resolveBinary(settings)
-        const result = await startNode(settings, { binary: resolved.path, signal: exec?.signal })
-        return { action, ...result, logTail: result.logTail?.split(/\r?\n/).slice(-lines).join('\n') }
+        const embedMode = EMBED_MODES.includes(args?.embedMode) ? args.embedMode : undefined
+        const result = await startNode(settings, { binary: resolved.path, signal: exec?.signal, embedMode })
+        return { action, embedMode: embedMode || 'auto', ...result, logTail: result.logTail?.split(/\r?\n/).slice(-lines).join('\n') }
       }
       if (action === 'stop') return { action, ...(await stopNode(settings)) }
       if (action === 'logs') {
@@ -413,6 +420,36 @@ export function apply(ctx, config) {
       throw error
     }
   }, 'dsh-xerj: XERJ tools')
+
+  // Settings page (Settings → dsh-xerj): status, node lifecycle and folder indexing. The page is
+  // a thin client over these routes; the routes reuse the same node/probe code as the tools. Web
+  // profiles have webServer; a non-web profile simply never activates this injection.
+  ctx.inject(['webServer'], (webCtx) => {
+    const api = createUiApi({ ctx, settings, packageVersion: PACKAGE_JSON.version })
+    const guard = makeGuard(ctx)
+    webCtx.effect(() => {
+      const disposers = Object.values(ROUTES).map((routePath) =>
+        webCtx.webServer.register({
+          kind: 'exact',
+          path: routePath,
+          handler: (req, res) => {
+            if (!guard(req, res)) return
+            void api.dispatch(routePath, req, res)
+          },
+        }),
+      )
+      return () => {
+        for (const dispose of disposers) {
+          try {
+            dispose?.()
+          } catch {
+            /* keep unloading */
+          }
+        }
+        api.dispose()
+      }
+    }, 'dsh-xerj: settings page API')
+  })
 
   return {
     settings,

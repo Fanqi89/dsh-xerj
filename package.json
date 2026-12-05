@@ -1,9 +1,9 @@
 {
   "name": "dsh-xerj",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "XERJ for DeepSeek Harness: connects the local XERJ search engine (BM25/vector/hybrid, code search, agent memory) as mcp__xerj__* MCP tools, and adds install/status/node/CLI tools so a fresh machine can be set up without leaving the harness.",
+  "description": "XERJ for DeepSeek Harness: connects the local XERJ search engine (BM25/vector/hybrid, code search, agent memory) as mcp__xerj__* MCP tools, adds install/status/node/CLI tools, and ships a Settings page for node control, the embedding backend and one-click workspace indexing.",
   "license": "MIT",
   "author": "Fanqi89",
   "repository": {
@@ -32,12 +32,14 @@
   ],
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "index.js",
+    "client.js",
     "lib/*.mjs",
     "scripts/mcp-launcher.cjs",
     "scripts/make-release-json.mjs",
@@ -64,6 +66,13 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
   }
 }

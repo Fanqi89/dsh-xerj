@@ -3,6 +3,25 @@
 All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
 `MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
 
+## [v0.2.0] - 2026-12-05
+
+Settings page for the things that used to need tool calls.
+
+### Added
+
+- Client half (`client.js`, `dsh.client`) registering **Settings → dsh-xerj**: a status card (node
+  state/health/PID, binary version/path, URL, data directory, index and document counts), start /
+  stop / restart buttons, an embedding-backend switch (`auto` / `lexical` / `neural` / `proxy`)
+  that restarts the node and states that the existing vector index must be rebuilt, and a
+  workspace indexer (current workspace shortcut, folder + prefix inputs, live output tail, cancel).
+- Host API under `/dsh-xerj/api/*` (`lib/ui.mjs`): status, node actions, index jobs and job
+  polling. Every route is loopback/origin-fenced and admits only the current Harness browser
+  session through `connection.requestRejection` when that hook exists.
+- `xerj_node` `start` accepts `embedMode` so the agent can do the same restart the page does.
+- Index jobs run `xerj autoindex <folder> --url <url> --prefix <prefix>` and are refused when the
+  XERJ data directory sits inside (or contains) the selected folder — the
+  "autoindex scans the node's own live log" failure mode.
+
 ## [v0.1.1] - 2026-12-05
 
 Metadata and release-tooling correction.

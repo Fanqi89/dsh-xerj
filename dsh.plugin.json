@@ -1,7 +1,7 @@
 {
   "id": "dsh-xerj",
-  "version": "0.1.1",
-  "description": "XERJ for DeepSeek Harness: the local XERJ search engine as mcp__xerj__* MCP tools (BM25, vector and hybrid search, code search, agent memory), plus install, status, node and CLI tools that set a fresh machine up from inside the harness.",
+  "version": "0.2.0",
+  "description": "XERJ for DeepSeek Harness: the local XERJ search engine as mcp__xerj__* MCP tools (BM25, vector and hybrid search, code search, agent memory), install/status/node/CLI tools, and a Settings page for node control, the embedding backend and one-click workspace indexing.",
   "engines": {
     "dsh": ">=0.2.1-rc.2"
   },

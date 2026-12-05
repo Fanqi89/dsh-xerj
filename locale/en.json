@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-xerj",
-    "description": "XERJ search engine for DeepSeek Harness: BM25, vector and hybrid search, code search and agent memory as mcp__xerj__* MCP tools, plus install, status, node and CLI tools that set a fresh machine up from inside the harness."
+    "description": "XERJ search engine for DeepSeek Harness: BM25, vector and hybrid search, code search and agent memory as mcp__xerj__* MCP tools, install/status/node/CLI tools, and a Settings page that controls the node, the embedding backend and workspace indexing."
   }
 }

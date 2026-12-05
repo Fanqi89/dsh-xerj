@@ -33,6 +33,27 @@ Two layers, installed together:
 Everything the tools use (binary discovery, URL, auth, proxy, feedback flag) is resolved from one
 row config and shared with the MCP launcher through `<DSH_HOME>/plugins-data/dsh-xerj/config.json`.
 
+## Settings page
+
+The page also ships a **Settings → dsh-xerj** section for the operations that should not need a
+tool call:
+
+- **Status**: node reachable/healthy, PID, binary version and path, URL, data directory, index and
+  document counts.
+- **Node**: start, stop, restart.
+- **Embedding backend**: `auto` / `lexical` / `neural` / `proxy`. Switching it restarts the node;
+  the page says plainly that the existing vector index must be rebuilt, because `--embed-mode`
+  does not re-embed an existing index.
+- **Index a workspace**: prefills the current workspace, takes a folder plus an index prefix, runs
+  `xerj autoindex <folder> --url <url> --prefix <prefix>`, and shows the output tail with a cancel
+  button. The XERJ data directory lives in the plugin data area; the page refuses a folder that
+  contains it (that is the "autoindex scans its own growing log" failure) or that lives inside it.
+
+The page talks to the Host through a small same-origin API under `/dsh-xerj/api/*`. Those routes
+are loopback/origin-fenced, and when the Harness exposes `connection.requestRejection` they also
+require the current browser session — an unauthenticated request is answered with 401. `xerj_node`
+and `xerj_cli` remain the agent-side paths to the same operations.
+
 ## Requirements
 
 - DeepSeek Harness `>= 0.2.1-rc.2` (`engines.dsh`). Node comes with the harness; nothing to install.

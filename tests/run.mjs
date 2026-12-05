@@ -7,11 +7,12 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { EXE, binaryCandidates, normalizeConfig, resolveBinary, runtimeConfig } from '../lib/xerj.mjs'
 import { targetInfo, defaultVersion } from '../lib/install.mjs'
 import { humanBytes, parseSize } from '../lib/probe.mjs'
+import { defaultPrefix, isInside, makeGuard, sanitizePrefix, validateFolder } from '../lib/ui.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tests = []
@@ -151,11 +152,43 @@ test('cordis.patch.yml inserts both rows with the launcher bootstrap', () => {
 })
 
 test('every shipped JavaScript file parses', () => {
-  const files = ['index.js', 'scripts/mcp-launcher.cjs', 'lib/xerj.mjs', 'lib/run.mjs', 'lib/probe.mjs', 'lib/install.mjs', 'lib/node.mjs']
+  const files = ['index.js', 'client.js', 'scripts/mcp-launcher.cjs', 'lib/xerj.mjs', 'lib/run.mjs', 'lib/probe.mjs', 'lib/install.mjs', 'lib/node.mjs', 'lib/ui.mjs']
   for (const file of files) {
     const result = spawnSync(process.execPath, ['--check', path.join(ROOT, file)], { encoding: 'utf8' })
     assert.equal(result.status, 0, `${file}: ${result.stderr}`)
   }
+})
+
+test('the client half is declared and registers the settings section', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  assert.equal(pkg.exports['./client'], './client.js')
+  assert.deepEqual(pkg.dsh.client.inject, ['@deepseek-ai/dsh-client-ui-settings'])
+  assert.ok(pkg.files.includes('client.js'))
+  const client = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
+  assert.match(client, /__ModuleLoader__\.load\(/)
+  assert.match(client, /id: 'dsh-xerj'/)
+  assert.ok(client.includes("ctx.slots.inject('settings.section'"))
+  assert.ok(client.includes('/dsh-xerj/api'))
+})
+
+test('index API helpers derive a safe prefix and refuse a data directory inside the folder', () => {
+  assert.equal(sanitizePrefix('My Project!'), 'my-project')
+  assert.equal(sanitizePrefix('  '), 'workspace')
+  assert.equal(defaultPrefix('C:\\work\\My Repo'), 'my-repo')
+  assert.equal(isInside('C:\\work', 'C:\\work\\repo'), true)
+  assert.equal(isInside('C:\\work\\repo', 'C:\\work'), false)
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-xerj-ui-'))
+  const workspace = path.join(root, 'project')
+  const dataDir = path.join(workspace, '.xerj-data')
+  fs.mkdirSync(dataDir, { recursive: true })
+  const settings = normalizeConfig({ root: path.join(root, 'plugin'), dataDir })
+  assert.throws(() => validateFolder(workspace, settings), /data directory/i)
+  const safe = path.join(root, 'clean-project')
+  fs.mkdirSync(safe, { recursive: true })
+  assert.equal(validateFolder(safe, settings), safe)
+  assert.throws(() => validateFolder(path.join(root, 'missing'), settings), /does not exist/i)
+  fs.rmSync(root, { recursive: true, force: true })
 })
 
 test('locale metadata and icon are present and plausible', () => {
@@ -178,6 +211,65 @@ test('Elasticsearch size strings convert without NaN', () => {
   assert.equal(humanBytes(0), '0 B')
   assert.equal(humanBytes(1536), '1.5 KB')
   assert.equal(humanBytes(2 * 1024 ** 2), '2 MB')
+})
+
+test('settings API guard refuses non-loopback hosts and anonymous sessions', () => {
+  const makeRes = () => ({ statusCode: 0, body: '', setHeader() {}, end(value) { this.body = value } })
+  const guard = makeGuard({ get: () => ({ requestRejection: () => 401 }) })
+  let res = makeRes()
+  assert.equal(guard({ headers: { host: 'evil.example' } }, res), false)
+  assert.equal(res.statusCode, 403)
+  res = makeRes()
+  assert.equal(guard({ headers: { host: '127.0.0.1:52024' } }, res), false)
+  assert.equal(res.statusCode, 401)
+
+  const open = makeGuard({ get: () => undefined })
+  res = makeRes()
+  assert.equal(open({ headers: { host: '127.0.0.1:52024', origin: 'http://127.0.0.1:52024' } }, res), true)
+  res = makeRes()
+  assert.equal(open({ headers: { host: 'localhost:1', origin: 'https://evil.example' } }, res), false)
+  assert.equal(res.statusCode, 403)
+})
+
+test('client half registers the settings section with the expected identity', async () => {
+  const captured = []
+  globalThis.window = { __ModuleLoader__: { load(definition) { captured.push(definition) } } }
+  try {
+    await import(`${pathToFileURL(path.join(ROOT, 'client.js')).href}?test=${Date.now()}`)
+    assert.equal(captured.length, 1)
+    assert.equal(captured[0].id, 'dsh-xerj')
+    const React = {
+      createElement: () => null,
+      useState: () => [null, () => {}],
+      useEffect: () => {},
+      useRef: () => ({ current: null }),
+      useCallback: (fn) => fn,
+    }
+    const plugin = captured[0].factory((id) => {
+      assert.equal(id, 'react')
+      return React
+    })
+    assert.deepEqual(plugin.inject, ['slots'])
+    const registrations = []
+    plugin.apply({
+      slots: {
+        inject(key, callback) {
+          assert.equal(key, 'settings.section')
+          callback()
+        },
+        register(spec, component) {
+          registrations.push({ spec, component })
+        },
+      },
+    })
+    assert.equal(registrations.length, 1)
+    assert.equal(registrations[0].spec.name, 'settings.section')
+    assert.equal(registrations[0].spec.id, 'dsh-xerj')
+    assert.equal(registrations[0].spec.order, 130)
+    assert.equal(typeof registrations[0].component, 'function')
+  } finally {
+    delete globalThis.window
+  }
 })
 
 let failures = 0
