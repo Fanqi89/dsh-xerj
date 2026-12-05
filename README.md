@@ -196,10 +196,22 @@ scripts/release.ps1         tag + GitHub release (see RELEASING.md)
 See [RELEASING.md](./RELEASING.md) for the release flow and [CHANGELOG.md](./CHANGELOG.md) for
 what changed.
 
+## Discovery and listings
+
+The repository carries the metadata DSH plugin indexes read: `dsh.plugin.json` (id, version,
+contributed tools/MCP server), the `dsh` / `dsh-plugin` / `deepseek-harness` keywords in
+`package.json`, GitHub topics, a localised title/description, an SVG icon, a plain MIT `LICENSE`
+and a tagged release.
+
+It has been submitted to the [Open Plugin Market](https://dshopen.org/) index
+([request](https://github.com/polang233/dsh-plugin-index/issues/1000)). dpharness.com and
+dshmarketplace.dev index public GitHub repositories and the `dsh-plugin` topic automatically, so
+the repository metadata above is what keeps it discoverable there.
+
 ## Upstream and license
 
 - XERJ: <https://github.com/xerj-org/xerj> — Apache-2.0. The plugin downloads the official release
   binaries; it does not bundle or fork XERJ.
 - DeepSeek Harness: <https://github.com/deepseek-ai/deepseek-harness>.
-- This plugin: MIT, see [LICENSE](./LICENSE). It is unofficial; XERJ's own DSH integration is the
-  configuration-only bundle in the `dsh/` directory of the XERJ repo.
+- This plugin: MIT, see [LICENSE](./LICENSE) and [NOTICE.md](./NOTICE.md). It is unofficial; XERJ's
+  own DSH integration is the configuration-only bundle in the `dsh/` directory of the XERJ repo.
