@@ -56,9 +56,20 @@ function Read-TextFile([string]$Path) {
 
 function Invoke-Git {
   param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitArgs)
-  $output = & git @GitArgs 2>&1
-  if ($LASTEXITCODE -ne 0) {
-    throw "git $($GitArgs -join ' ') failed (exit $LASTEXITCODE):`n$($output -join "`n")"
+  # Git writes harmless warnings to stderr (on this machine the credential helper prints
+  # "credential-manager-core is not a git command" but still authenticates). With
+  # $ErrorActionPreference = 'Stop' and 2>&1 those become terminating errors, so tolerate
+  # native stderr here and decide on the exit code instead.
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $output = & git @GitArgs 2>&1
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+  if ($code -ne 0) {
+    throw "git $($GitArgs -join ' ') failed (exit $code):`n$(($output | ForEach-Object { "$_" }) -join "`n")"
   }
   return (($output | ForEach-Object { "$_" }) -join "`n").Trim()
 }
@@ -185,9 +196,18 @@ function Invoke-Curl {
     if ($script:Proxy) { $curlArgs += @('--proxy', $script:Proxy) }
     if ($env:OS -eq 'Windows_NT') { $curlArgs += '--ssl-no-revoke' }
     $curlArgs += $Url
-    $status = & $curl @curlArgs
-    if ($LASTEXITCODE -ne 0) { throw "curl $Method $Url failed (exit $LASTEXITCODE): $status" }
-    return [int]$status
+    # Same native-stderr tolerance as Invoke-Git: curl -sS only writes on failure, but that
+    # message must not terminate the script before the status code is inspected.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      $statusText = & $curl @curlArgs 2>&1
+      $code = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = $previous
+    }
+    if ($code -ne 0) { throw "curl $Method $Url failed (exit $code): $statusText" }
+    return [int]$statusText
   } finally {
     Remove-Item -LiteralPath $configFile -Force -ErrorAction SilentlyContinue
   }
