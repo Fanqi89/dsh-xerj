@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { EXE, binaryCandidates, normalizeConfig, resolveBinary, runtimeConfig } from '../lib/xerj.mjs'
 import { targetInfo, defaultVersion } from '../lib/install.mjs'
 import { humanBytes, parseSize } from '../lib/probe.mjs'
-import { createUiApi, defaultPrefix, isInside, makeGuard, readToolsEnabled, sanitizePrefix, validateFolder } from '../lib/ui.mjs'
+import { createUiApi, defaultPrefix, intendedBinaryPath, isInside, makeGuard, readToolsEnabled, sanitizePrefix, validateFolder } from '../lib/ui.mjs'
 import { compareVersions, parseVersion } from '../lib/update.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -293,6 +293,10 @@ test('version comparison and the shipped update assets agree', () => {
   assert.ok(client.includes("id: 'dsh-xerj'"))
   assert.ok(client.includes('/update?force=1'))
   assert.ok(client.includes("api('/tools'"))
+  assert.ok(client.includes("api('/binary'"))
+  assert.ok(client.includes('checkBinary'))
+  assert.ok(client.includes('installBinary'))
+  assert.ok(client.includes('安装最新版'))
   assert.ok(client.includes('中文'))
   assert.ok(client.includes('English'))
 })
@@ -335,6 +339,28 @@ test('the tools switch drives the Host tools and the MCP row together', async ()
   assert.deepEqual(calls[0], ['plugin', 'include:xerj-mcp', true])
   assert.deepEqual(calls[1], ['host', true])
   assert.equal(readToolsEnabled(settings), true)
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('the binary check reports the discovered binary and the managed install target', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-xerj-binary-'))
+  const fake = path.join(root, 'somewhere', EXE)
+  fs.mkdirSync(path.dirname(fake), { recursive: true })
+  fs.writeFileSync(fake, '')
+  const settings = normalizeConfig({ root, binPath: fake })
+  const api = createUiApi({
+    ctx: { get: () => undefined },
+    settings,
+    packageVersion: '0.4.0',
+    packageDir: ROOT,
+  })
+  const status = await api.binaryStatus()
+  assert.equal(status.ok, true)
+  assert.equal(status.installed, true)
+  assert.equal(status.path, fake)
+  assert.equal(status.target, path.join(root, 'bin', EXE))
+  assert.equal(status.target, intendedBinaryPath(settings))
+  assert.equal(status.targetExists, false)
   fs.rmSync(root, { recursive: true, force: true })
 })
 

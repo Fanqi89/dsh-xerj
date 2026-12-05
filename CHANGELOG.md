@@ -3,6 +3,22 @@
 All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
 `MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
 
+## [v0.4.0] - 2026-12-05
+
+Binary check and one-click install on the settings page.
+
+### Added
+
+- **Binary check / install.** The local-node card's binary row now has a **Check** button and an
+  **Install latest** button at its right edge. Check reports whether a `xerj` binary is already
+  found (path, source, version) and where the managed copy would live. Install stays disabled
+  until a check proves the binary is missing; it then downloads the newest official
+  `xerj-org/xerj` GitHub release for this platform, verifies the published SHA-256, installs it
+  into `<DSH_HOME>/plugins-data/dsh-xerj/bin/`, and shows the live download size and log tail.
+- New guarded Host route `GET/POST /dsh-xerj/api/binary`: `GET` returns the check result plus the
+  current background install job, `POST {"action":"install"}` starts it. The download runs in the
+  background, so a slow proxy does not hold the HTTP request open.
+
 ## [v0.3.1] - 2026-12-05
 
 Chinese README.

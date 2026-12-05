@@ -41,6 +41,18 @@ window.__ModuleLoader__.load({
         stopping: '正在停止…',
         binary: '二进制',
         notInstalled: '未安装（可用 xerj_install 工具下载）',
+        checkBinary: '检查',
+        checkingBinary: '检查中…',
+        binaryFound: '已安装',
+        binaryNotFound: '没有找到 xerj 二进制',
+        installBinary: '安装最新版',
+        installingBinary: '正在下载安装…',
+        binaryTarget: '安装目录',
+        binaryCheckHint: '点「检查」确认系统里有没有 xerj（Windows 上是 xerj.exe）；没有时右侧「安装最新版」可用。',
+        binaryCheckDone: '检查完成',
+        binaryInstallDone: '安装完成',
+        binaryInstallFailed: '安装失败',
+        binaryInstallHint: '从 GitHub 下载最新 XERJ Release，校验 SHA-256 后装到插件数据目录。下载可能需要几分钟，取决于网络和代理。',
         dataDir: '数据目录',
         url: '地址',
         indices: '索引',
@@ -107,7 +119,18 @@ window.__ModuleLoader__.load({
         stopping: 'Stopping…',
         binary: 'Binary',
         notInstalled: 'not installed (use the xerj_install tool)',
-        dataDir: 'Data directory',
+        checkBinary: 'Check',
+        checkingBinary: 'Checking…',
+        binaryFound: 'installed',
+        binaryNotFound: 'no xerj binary found',
+        installBinary: 'Install latest',
+        installingBinary: 'Downloading and installing…',
+        binaryTarget: 'Install to',
+        binaryCheckHint: 'Press Check to look for xerj (xerj.exe on Windows); Install latest becomes available when it is missing.',
+        binaryCheckDone: 'Check complete',
+        binaryInstallDone: 'Installed',
+        binaryInstallFailed: 'Install failed',
+        binaryInstallHint: 'Downloads the latest XERJ GitHub release, verifies its SHA-256 and installs it into the plugin data directory. This can take a few minutes depending on the network and proxy.',        dataDir: 'Data directory',
         url: 'URL',
         indices: 'Indices',
         docs: 'Docs',
@@ -162,6 +185,7 @@ window.__ModuleLoader__.load({
       .dshx-card { border: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.28)); border-radius: 10px; background: var(--dsw-alias-bg-layer-1, transparent); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
       .dshx-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
       .dshx-label { color: var(--dsw-alias-label-secondary, #888); min-width: 92px; }
+      .dshx-binary-value { flex: 1 1 320px; min-width: 0; }
       .dshx-mono { font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; word-break: break-all; }
       .dshx-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
       .dshx-dot.up { background: var(--dsw-alias-state-success-primary, #3fb950); }
@@ -248,6 +272,9 @@ window.__ModuleLoader__.load({
       const [installPhase, setInstallPhase] = React.useState('idle')
       const [installText, setInstallText] = React.useState('')
       const [restarting, setRestarting] = React.useState(false)
+      const [binaryCheck, setBinaryCheck] = React.useState(null)
+      const [binaryBusy, setBinaryBusy] = React.useState('')
+      const [binaryJob, setBinaryJob] = React.useState(null)
       const initialised = React.useRef(false)
 
       const changeLang = (next) => {
@@ -388,6 +415,61 @@ window.__ModuleLoader__.load({
         })
       }
 
+      const checkBinary = async () => {
+        if (binaryBusy) return
+        setBinaryBusy('check')
+        setError('')
+        setNotice('')
+        try {
+          const value = await api('/binary')
+          const found = value && value.binary ? value.binary : null
+          setBinaryCheck(found)
+          if (found && found.installed) {
+            setNotice(`${t.binaryCheckDone}: ${t.binaryFound} · xerj ${found.version || ''} · ${found.path || ''}`.trim())
+          } else {
+            setNotice(`${t.binaryCheckDone}: ${t.binaryNotFound}`)
+          }
+        } catch (cause) {
+          setError(String((cause && cause.message) || cause))
+        } finally {
+          setBinaryBusy('')
+        }
+      }
+
+      const installBinary = async () => {
+        if (binaryBusy || !binaryCheck || binaryCheck.installed) return
+        setBinaryBusy('install')
+        setError('')
+        setNotice('')
+        setBinaryJob(null)
+        try {
+          const started = await api('/binary', { method: 'POST', body: JSON.stringify({ action: 'install', version: 'latest' }) })
+          let snapshot = (started && started.job) || null
+          setBinaryJob(snapshot)
+          let value = null
+          for (let index = 0; index < 600; index += 1) {
+            await sleep(1500)
+            value = await api('/binary')
+            snapshot = (value && value.job) || snapshot
+            setBinaryJob(snapshot)
+            if (snapshot && snapshot.status === 'error') throw new Error(snapshot.error || 'install failed')
+            if (snapshot && snapshot.status === 'done') {
+              const installed = (value && value.binary) || null
+              setBinaryCheck(installed)
+              const version = (snapshot.result && snapshot.result.version) || (installed && installed.version) || ''
+              setNotice(`${t.binaryInstallDone}: xerj ${version}`.trim())
+              await load()
+              return
+            }
+          }
+          throw new Error('the install did not finish in time')
+        } catch (cause) {
+          setError(`${t.binaryInstallFailed}: ${String((cause && cause.message) || cause)}`)
+        } finally {
+          setBinaryBusy('')
+        }
+      }
+
       const node = (data && data.node) || null
       const binary = (data && data.binary) || null
       const running = Boolean(node && node.reachable)
@@ -448,10 +530,39 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dshx-spacer' }),
             h('button', { className: 'dshx-btn primary', disabled: Boolean(busy) || running || !binary || !binary.installed, onClick: () => run('start', () => api('/node', { method: 'POST', body: JSON.stringify({ action: 'start', embedMode: mode }) })) }, busy === 'start' ? t.starting : t.start),
             h('button', { className: 'dshx-btn', disabled: Boolean(busy) || !running, onClick: () => run('stop', () => api('/node', { method: 'POST', body: JSON.stringify({ action: 'stop' }) })) }, busy === 'stop' ? t.stopping : t.stop)),
-          h(Row, { label: t.binary },
-            binary && binary.installed
-              ? h('span', { className: 'dshx-mono' }, `${binary.version ? `xerj ${binary.version}` : 'xerj'} · ${binary.path}`)
-              : h('span', { className: 'dshx-sub' }, t.notInstalled)),
+          h('div', { className: 'dshx-row' },
+            h('span', { className: 'dshx-label' }, t.binary),
+            h('span', { className: 'dshx-binary-value' },
+              binary && binary.installed
+                ? h('span', { className: 'dshx-mono' }, `${binary.version ? `xerj ${binary.version}` : 'xerj'} · ${binary.path}`)
+                : h('span', { className: 'dshx-sub' }, t.notInstalled)),
+            h('span', { className: 'dshx-spacer' }),
+            h('button', {
+              className: 'dshx-btn',
+              disabled: binaryBusy === 'check' || binaryBusy === 'install',
+              onClick: checkBinary,
+            }, binaryBusy === 'check' ? t.checkingBinary : t.checkBinary),
+            h('button', {
+              className: 'dshx-btn primary',
+              disabled: binaryBusy === 'install' || !binaryCheck || binaryCheck.installed,
+              onClick: installBinary,
+            }, binaryBusy === 'install' ? t.installingBinary : t.installBinary)),
+          h('div', { className: 'dshx-hint' },
+            binaryCheck
+              ? binaryCheck.installed
+                ? `${t.binaryCheckDone}: ${t.binaryFound} · xerj ${binaryCheck.version || ''} · ${binaryCheck.path || ''}`.trim()
+                : `${t.binaryCheckDone}: ${t.binaryNotFound} · ${t.binaryTarget}: ${binaryCheck.target}`
+              : t.binaryCheckHint),
+          binaryCheck && !binaryCheck.installed ? h('div', { className: 'dshx-hint' }, t.binaryInstallHint) : null,
+          binaryJob && binaryJob.status === 'running'
+            ? h('div', { className: 'dshx-hint' }, `${t.installingBinary} ${binaryJob.detail || ''}`.trim())
+            : null,
+          binaryJob && binaryJob.status === 'running'
+            ? h('pre', { className: 'dshx-log' }, binaryJob.logTail || binaryJob.detail || '')
+            : null,
+          binaryJob && binaryJob.status === 'error'
+            ? h('div', { className: 'dshx-error' }, `${t.binaryInstallFailed}: ${binaryJob.error || ''}`)
+            : null,
           h(Row, { label: t.url }, h('span', { className: 'dshx-mono' }, node ? node.url : t.none)),
           h(Row, { label: t.dataDir }, h('span', { className: 'dshx-mono' }, node ? node.dataDir : t.none)),
           h(Row, { label: t.indices },
