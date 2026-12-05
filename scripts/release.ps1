@@ -156,7 +156,8 @@ function Get-RepoSlug {
 
 function Get-ChangelogSection([string]$Version) {
   $text = Read-TextFile (Join-Path $Root 'CHANGELOG.md')
-  $pattern = '(?ms)^##\s*\[v' + [regex]::Escape($Version) + '\]\s*(.*?)(?=^##\s*\[|\z)'
+  # Skip the rest of the heading line ("- 2026-12-05") so the release body starts at the summary.
+  $pattern = '(?ms)^##\s*\[v' + [regex]::Escape($Version) + '\][^\r\n]*\r?\n(.*?)(?=^##\s*\[|\z)'
   $match = [regex]::Match($text, $pattern)
   if (-not $match.Success) { return $null }
   return $match.Groups[1].Value.Trim()

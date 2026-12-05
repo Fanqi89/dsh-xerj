@@ -19,11 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-This plugin is not part of XERJ and is not affiliated with or endorsed by the
-XERJ project. XERJ itself (the `xerj` binary and its source at
-https://github.com/xerj-org/xerj) is licensed under Apache-2.0 and is
-downloaded from its official GitHub releases by the xerj_install tool; it is
-not bundled with this package.

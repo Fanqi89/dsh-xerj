@@ -50,6 +50,7 @@
     "RELEASING.md",
     "CHANGELOG.md",
     "LICENSE",
+    "NOTICE.md",
     "tests/run.mjs"
   ],
   "peerDependencies": {
