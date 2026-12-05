@@ -34,6 +34,12 @@
 .PARAMETER CheckOnly
   Run every validation (versions, engines, syntax, tests, git state, tags, notes) and stop before
   changing anything.
+
+.PARAMETER Resume
+  Recovery path for a release whose tag was already pushed but whose GitHub release was not
+  created (for example an API/network failure). Skips the tag checks and the commit/tag/push
+  steps, verifies the tag exists on origin, and creates or updates only the GitHub release.
+  Never moves or deletes a tag.
 #>
 [CmdletBinding()]
 param(
@@ -43,11 +49,13 @@ param(
   [string]$NotesFile = '',
   [switch]$SkipTests,
   [switch]$SkipPush,
-  [switch]$CheckOnly
+  [switch]$CheckOnly,
+  [switch]$Resume
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
+if ($Resume -and $SkipPush) { throw '-Resume publishes the GitHub release; it cannot be combined with -SkipPush' }
 
 function Read-TextFile([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path)) { throw "missing file: $Path" }
@@ -304,18 +312,23 @@ try {
   }
   $localTags = @((Invoke-Git tag --list 'v*') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
   $newTag = "v$version"
-  if ($localTags -contains $newTag) { throw "tag $newTag already exists locally; released tags are immutable, bump the version" }
-  if ($remoteTags -contains $newTag) { throw "tag $newTag already exists on origin; released tags are immutable, bump the version" }
-  $knownTags = @($localTags + $remoteTags | Where-Object { $_ -match '^v[0-9]' } | Sort-Object -Unique)
-  if ($knownTags.Count -gt 0) {
-    $highest = $knownTags[0]
-    foreach ($tag in $knownTags) {
-      if ((Compare-Versions $tag $highest) -gt 0) { $highest = $tag }
+  if ($Resume) {
+    if (-not ($remoteTags -contains $newTag)) { throw "-Resume needs tag $newTag on origin, but it was not found" }
+    Write-Host "  resume: tag $newTag already exists on origin; only the GitHub release is missing"
+  } else {
+    if ($localTags -contains $newTag) { throw "tag $newTag already exists locally; released tags are immutable, bump the version" }
+    if ($remoteTags -contains $newTag) { throw "tag $newTag already exists on origin; released tags are immutable, bump the version" }
+    $knownTags = @($localTags + $remoteTags | Where-Object { $_ -match '^v[0-9]' } | Sort-Object -Unique)
+    if ($knownTags.Count -gt 0) {
+      $highest = $knownTags[0]
+      foreach ($tag in $knownTags) {
+        if ((Compare-Versions $tag $highest) -gt 0) { $highest = $tag }
+      }
+      if ((Compare-Versions $version $highest) -le 0) {
+        throw "version $version is not greater than the highest existing tag $highest"
+      }
+      Write-Host "  highest existing tag: $highest; new tag: $newTag"
     }
-    if ((Compare-Versions $version $highest) -le 0) {
-      throw "version $version is not greater than the highest existing tag $highest"
-    }
-    Write-Host "  highest existing tag: $highest; new tag: $newTag"
   }
 } finally {
   Pop-Location
@@ -356,23 +369,27 @@ if (-not $SkipPush) {
 Write-Host '[release] creating release commit and tag'
 Push-Location $Root
 try {
-  $null = Invoke-Git add -A
-  $staged = Invoke-Git diff --cached --name-only
-  if ($staged) {
-    if (-not $Message) { $Message = "Release v$version" }
-    $null = Invoke-Git commit -m $Message
-    Write-Host "  committed: $Message"
+  if ($Resume) {
+    Write-Host "  resume: keeping tag $newTag where origin has it; no commit, tag or push"
   } else {
-    Write-Host '  nothing to commit (release points at the current HEAD)'
-  }
-  $null = Invoke-Git tag -a $newTag -m "dsh-xerj v$version"
-  Write-Host "  tagged $newTag"
-  if (-not $SkipPush) {
-    $null = Invoke-Git push origin main
-    $null = Invoke-Git push origin "refs/tags/$newTag"
-    Write-Host '  pushed main and the tag'
-  } else {
-    Write-Host '  -SkipPush: left the commit and tag local'
+    $null = Invoke-Git add -A
+    $staged = Invoke-Git diff --cached --name-only
+    if ($staged) {
+      if (-not $Message) { $Message = "Release v$version" }
+      $null = Invoke-Git commit -m $Message
+      Write-Host "  committed: $Message"
+    } else {
+      Write-Host '  nothing to commit (release points at the current HEAD)'
+    }
+    $null = Invoke-Git tag -a $newTag -m "dsh-xerj v$version"
+    Write-Host "  tagged $newTag"
+    if (-not $SkipPush) {
+      $null = Invoke-Git push origin main
+      $null = Invoke-Git push origin "refs/tags/$newTag"
+      Write-Host '  pushed main and the tag'
+    } else {
+      Write-Host '  -SkipPush: left the commit and tag local'
+    }
   }
 } finally {
   Pop-Location

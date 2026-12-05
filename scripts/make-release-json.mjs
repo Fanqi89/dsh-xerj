@@ -8,7 +8,11 @@ const argv = process.argv.slice(2)
 for (let index = 0; index < argv.length; index += 1) {
   const key = argv[index]
   if (!key.startsWith('--')) throw new Error(`unexpected argument: ${key}`)
-  args[key.slice(2)] = argv[index + 1]
+  // Accept both --body-file and --bodyFile; kebab-case is what the PowerShell release script
+  // documents, camelCase is what this object uses.
+  const name = key.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())
+  if (argv[index + 1] === undefined) throw new Error(`missing value for ${key}`)
+  args[name] = argv[index + 1]
   index += 1
 }
 if (!args.tag || !args.bodyFile || !args.out) {
