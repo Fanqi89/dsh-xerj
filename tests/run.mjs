@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { EXE, binaryCandidates, normalizeConfig, resolveBinary, runtimeConfig } from '../lib/xerj.mjs'
-import { targetInfo, defaultVersion } from '../lib/install.mjs'
+import { targetInfo, defaultVersion, downloadMirrorBases } from '../lib/install.mjs'
 import { humanBytes, parseSize } from '../lib/probe.mjs'
 import { createUiApi, defaultPrefix, intendedBinaryPath, isInside, makeGuard, readToolsEnabled, sanitizePrefix, validateFolder } from '../lib/ui.mjs'
 import { compareVersions, parseVersion } from '../lib/update.mjs'
@@ -362,6 +362,15 @@ test('the binary check reports the discovered binary and the managed install tar
   assert.equal(status.target, intendedBinaryPath(settings))
   assert.equal(status.targetExists, false)
   fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('GitHub download mirrors are configurable and tried before a blocked direct URL', () => {
+  const bases = downloadMirrorBases({ downloadMirrors: ['https://mirror.example/', 'mirror2.example'] })
+  assert.equal(bases[0], 'https://mirror.example/')
+  assert.ok(bases.includes('https://mirror2.example/'))
+  assert.ok(bases.some((base) => base.includes('gh-proxy.com')), 'the built-in mirrors must stay available')
+  const settings = normalizeConfig({ downloadMirrors: ['https://mirror.example', ''] })
+  assert.deepEqual(settings.downloadMirrors, ['https://mirror.example'])
 })
 
 let failures = 0

@@ -121,6 +121,8 @@ dsh plugin --profile desktop add link:C:/Users/you/Desktop/dsh-xerj
     root: 'D:\dsh-xerj'
     dataDir: 'D:\xerj-data'
     downloadBase: 'https://github.com/xerj-org/xerj/releases/download'
+    downloadMirrors:
+      - 'https://gh-proxy.com/'
     proxy: 'http://127.0.0.1:7890'
 ```
 
@@ -138,6 +140,7 @@ dsh plugin --profile desktop add link:C:/Users/you/Desktop/dsh-xerj
 | `noAutostart` | `true` | 设置 `XERJ_NO_AUTOSTART=1`：`xerj mcp` 不会在你背后偷偷拉起节点，改由插件显式启动。设为 `false` 则允许 `xerj mcp` 自己启动节点。 |
 | `proxy` | 未设置 | 下载二进制时使用的代理。否则依次使用 `HTTPS_PROXY` / `HTTP_PROXY`、操作系统代理设置（Windows 注册表 / macOS SystemConfiguration）。 |
 | `downloadBase` | GitHub Release URL | 下载基础地址的镜像覆盖（例如 GitHub 加速代理）。 |
+| `downloadMirrors` | 内置公共镜像 | 额外优先尝试的 GitHub 镜像前缀（如 `https://gh-proxy.com/`）。插件对 `github.com` 和 `api.github.com` 都会套镜像；没有可用代理时镜像先于直连，全部失败才报错。 |
 | `verifyChecksum` | `true` | 解包前校验 Release 的 `.sha256`。建议保持开启。 |
 | `libc` | `gnu` | Linux 产物变体：`gnu`（默认）或 `musl`。 |
 | `insecure` | `true` | `xerj_node start` 传 `--insecure`（仅回环，不需要 API key）。这是官方文档里的单用户开发模式，详见「安全说明」。 |
@@ -174,7 +177,7 @@ dsh plugin --profile desktop add link:C:/Users/you/Desktop/dsh-xerj
 | `xerj_status` 说二进制未安装 | 执行 `xerj_install`，或从 <https://xerj.org/get> 安装后设置 `binPath`。 |
 | MCP 工具调用报节点相关错误 | `url` 上没有节点。用 `xerj_node` 的 `start` 启动后重试。 |
 | `xerj_node start` 报端口被占用 | 9200（或 N/N+1/N+2）被其他进程占用。换一个空闲端口，并**同时**修改 `url` / `port`。 |
-| 下载很慢或失败 | 设置 `proxy`（或 `HTTPS_PROXY`）后重试。`xerj_install` 会先尝试检测到的系统代理，再直连。 |
+| 下载很慢或失败 | 插件会自动尝试内置 GitHub 镜像（`gh-proxy.com` 等），失败后才直连；仍失败可设置 `proxy` 或 `downloadMirrors` 后重试。`xerj_install` 与设置页的安装按钮走同一套下载逻辑。 |
 | 节点有响应但返回 401 | 你连的是开启认证的节点。用 `--insecure` 启动（本插件默认如此），或设置 `auth: "ApiKey <key>"`。 |
 | `autoindex` 连不上非默认端口 | `xerj autoindex` 会忽略 `XERJ_URL`，只认 `--url`；给 `xerj_cli` 传 `["autoindex", "<folder>", "--url", "http://127.0.0.1:<port>"]`。 |
 | Harness 运行中升级二进制 | Windows 无法覆盖正在运行的 `xerj.exe` 镜像，所以 `xerj_install` 会把旧镜像改名挪开再安装新版本。重新加载插件（或重启 Harness）让 MCP 行运行新二进制；遗留的 `.old-*` 镜像会在下次插件加载时清理。 |

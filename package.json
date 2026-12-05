@@ -1,6 +1,6 @@
 {
   "name": "dsh-xerj",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "XERJ for DeepSeek Harness: connects the local XERJ search engine (BM25/vector/hybrid, code search, agent memory) as mcp__xerj__* MCP tools, adds install/status/node/CLI tools, and ships a Settings page for node control, the embedding backend, one-click workspace indexing, an update installer and a tools on/off switch.",

@@ -3,6 +3,26 @@
 All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
 `MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
 
+## [v0.4.1] - 2026-12-05
+
+One-click install now survives slow or blocked GitHub access.
+
+### Fixed
+
+- **Install failed with `(28) Operation too slow` on another machine.** Root cause: the downloader
+  had a strict `--speed-limit 1024 --speed-time 90` guard and no mirror fallback; the plain
+  `fetch` fallback also cannot use an HTTP proxy. It now:
+  - tries configurable GitHub mirrors (`gh-proxy.com`, `gh-proxy.org`, `ghproxy.net`,
+    `ghfast.top`, plus any `config.downloadMirrors`) for both release assets and the release API,
+    putting mirrors first when no proxy is detected (so a blocked github.com is not given two
+    long stalls);
+  - keeps a stall guard for direct github.com but lowers it for mirrors;
+  - falls back to the pinned `xerjVersion` when the release API is blocked, so "install latest"
+    still installs the version this plugin was tested with.
+- Verified with an unusable proxy and no mirror reachability from the local proxy: the full
+  36,187,999-byte archive came through `gh-proxy.com` in ~45 s, SHA-256 `f478ac4d…` matched, and
+  the complete install finished in **77.5 s** (`xerj --version` = `1.0.0-rc.105`).
+
 ## [v0.4.0] - 2026-12-05
 
 Binary check and one-click install on the settings page.
