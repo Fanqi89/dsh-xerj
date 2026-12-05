@@ -197,7 +197,12 @@ function Invoke-Curl {
     'header = "X-GitHub-Api-Version: 2022-11-28"',
     'user-agent = "dsh-xerj-release"'
   )
-  if ($BodyFile) { $headers += "data-binary = `"@$BodyFile`"" }
+  if ($BodyFile) {
+    # curl's config-file parser treats backslash as an escape character, so a Windows path in
+    # "data-binary = @..." must use forward slashes.
+    $bodyPath = $BodyFile -replace '\\', '/'
+    $headers += "data-binary = `"@$bodyPath`""
+  }
   [IO.File]::WriteAllText($configFile, (($headers -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
   try {
     $curlArgs = @('-sS', '--max-time', '180', '-o', $ResponseFile, '-w', '%{http_code}', '-X', $Method, '-K', $configFile)
