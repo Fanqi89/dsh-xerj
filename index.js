@@ -19,7 +19,7 @@ import { probeNode, humanBytes } from './lib/probe.mjs'
 import { installXerj, installedVersion, targetInfo, defaultVersion, pruneOldBinaries } from './lib/install.mjs'
 import { startNode, stopNode, nodeStatus, readNodeLog, findPortOwner } from './lib/node.mjs'
 import { run } from './lib/run.mjs'
-import { createUiApi, makeGuard, ROUTES, EMBED_MODES } from './lib/ui.mjs'
+import { createUiApi, makeGuard, readToolsEnabled, ROUTES, EMBED_MODES } from './lib/ui.mjs'
 import {
   EXE,
   SERVER_NAME,
@@ -375,6 +375,10 @@ function installLauncher(settings) {
   const source = path.join(PACKAGE_DIR, 'scripts', 'mcp-launcher.cjs')
   const target = launcherPath(settings)
   fs.copyFileSync(source, target)
+  // The detached restarter is spawned from the plugin data directory so it survives the Harness
+  // it is about to stop (and a replaced package directory).
+  const restartSource = path.join(PACKAGE_DIR, 'scripts', 'restart-dsh.mjs')
+  if (fs.existsSync(restartSource)) fs.copyFileSync(restartSource, path.join(settings.root, 'restart-dsh.mjs'))
   writeRuntimeConfig(settings)
   // A previous install that replaced an in-use xerj.exe left a .old-* image behind (Windows
   // cannot delete a mapped file). The old MCP process is gone by the time a fresh plugin load
@@ -396,36 +400,48 @@ export function apply(ctx, config) {
   }
 
   const definitions = [statusTool(settings), installTool(settings), nodeTool(settings), cliTool(settings)]
+  let toolsOn = readToolsEnabled(settings)
+  let toolDisposers = []
+  const registerTools = () => {
+    if (!toolsOn || toolDisposers.length > 0) return
+    for (const definition of definitions) toolDisposers.push(ctx.tools.register(definition))
+  }
+  const unregisterTools = () => {
+    while (toolDisposers.length > 0) {
+      try {
+        toolDisposers.pop()?.()
+      } catch {
+        /* keep unloading */
+      }
+    }
+  }
+  const setHostTools = (enabled) => {
+    toolsOn = Boolean(enabled)
+    if (toolsOn) registerTools()
+    else unregisterTools()
+  }
   ctx.effect(() => {
-    const disposers = []
     try {
-      for (const definition of definitions) disposers.push(ctx.tools.register(definition))
-      return () => {
-        while (disposers.length > 0) {
-          try {
-            disposers.pop()?.()
-          } catch {
-            /* keep unloading */
-          }
-        }
-      }
+      if (toolsOn) registerTools()
+      return () => unregisterTools()
     } catch (error) {
-      while (disposers.length > 0) {
-        try {
-          disposers.pop()?.()
-        } catch {
-          /* ignore */
-        }
-      }
+      unregisterTools()
       throw error
     }
   }, 'dsh-xerj: XERJ tools')
 
-  // Settings page (Settings → dsh-xerj): status, node lifecycle and folder indexing. The page is
-  // a thin client over these routes; the routes reuse the same node/probe code as the tools. Web
-  // profiles have webServer; a non-web profile simply never activates this injection.
+  // Settings page (Settings → dsh-xerj): status, node lifecycle, folder indexing, the XERJ tool
+  // switch, update check/install and Harness restart. The page is a thin client over these routes;
+  // the routes reuse the same node/probe/update code as the tools. Web profiles have webServer; a
+  // non-web profile simply never activates this injection.
   ctx.inject(['webServer'], (webCtx) => {
-    const api = createUiApi({ ctx, settings, packageVersion: PACKAGE_JSON.version })
+    const api = createUiApi({
+      ctx,
+      settings,
+      packageVersion: PACKAGE_JSON.version,
+      packageDir: PACKAGE_DIR,
+      setHostTools,
+    })
     const guard = makeGuard(ctx)
     webCtx.effect(() => {
       const disposers = Object.values(ROUTES).map((routePath) =>

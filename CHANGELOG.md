@@ -3,6 +3,27 @@
 All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
 `MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
 
+## [v0.3.0] - 2026-12-05
+
+One-click updates, a context-saving tools switch, and a bilingual page.
+
+### Added
+
+- **Check for updates** on the settings page: compares the loaded package version with the newest
+  GitHub release. When one is newer, a dialog shows the current/latest versions and release notes
+  with **Cancel** (left) and **Install** (right). Install runs
+  `pluginManager.installBundle('github:Fanqi89/dsh-xerj#v<tag>')`, then restarts the Harness
+  through a detached `scripts/restart-dsh.mjs` helper so the new version loads; the page reports
+  every step and failures are shown in the dialog.
+- **XERJ tools on/off** switch: unloads the four Host tools and disables the `xerj-mcp` row through
+  `pluginManager.setPluginEnabled`, so the 25 MCP tools stop occupying the session context without
+  removing the plugin or the settings page. Turning it back on reloads both; the state is stored
+  in the plugin data directory and survives restarts.
+- **中文 / English** switch in the top-right corner; the choice is stored in `localStorage` and the
+  first visit follows the browser language.
+- `contributors` metadata and a README Contributors section list `Fanqi89`, and the README starts
+  with the plugin icon.
+
 ## [v0.2.0] - 2026-12-05
 
 Settings page for the things that used to need tool calls.

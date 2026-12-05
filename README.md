@@ -1,3 +1,5 @@
+<p align="center"><img src="./icon.svg" width="96" height="96" alt="dsh-xerj icon"></p>
+
 # dsh-xerj
 
 **XERJ for DeepSeek Harness.** An unofficial [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) plugin that brings the local [XERJ](https://github.com/xerj-org/xerj) search engine into the harness as native MCP tools — and that can get a fresh machine from "nothing installed" to "indexed and searching" without leaving the conversation.
@@ -48,6 +50,14 @@ tool call:
   `xerj autoindex <folder> --url <url> --prefix <prefix>`, and shows the output tail with a cancel
   button. The XERJ data directory lives in the plugin data area; the page refuses a folder that
   contains it (that is the "autoindex scans its own growing log" failure) or that lives inside it.
+- **XERJ tools on/off**: unloads the four Host tools and the `xerj-mcp` row live, so the 25 MCP
+  tools stop costing context without removing the plugin or this page. Turning it back on reloads
+  both; the choice is persisted per profile.
+- **Check for updates**: compares the loaded package version with the newest GitHub release. When
+  one is newer the page opens a dialog with **Cancel** and **Install**; Install runs the Harness'
+  own `pluginManager.installBundle('github:Fanqi89/dsh-xerj#v<tag>')` and then restarts the Harness
+  through a detached helper so the new version loads.
+- **中文 / English** in the top-right corner (also the default follows the browser language).
 
 The page talks to the Host through a small same-origin API under `/dsh-xerj/api/*`. Those routes
 are loopback/origin-fenced, and when the Harness exposes `connection.requestRejection` they also
@@ -202,13 +212,17 @@ node tests/run.mjs          # unit checks, no DSH/XERJ/network needed
 Layout:
 
 ```
-index.js                    Host half: the four tools
+index.js                    Host half: the four tools and the settings-page routes
+client.js                   Client half: Settings → dsh-xerj (status, node, index, tools, update)
 lib/xerj.mjs                config normalization, binary discovery, env, paths
 lib/install.mjs             platform asset mapping, verified download, unpack
 lib/node.mjs                node status/start/stop/logs
 lib/probe.mjs               Elasticsearch-compatible HTTP probe
 lib/run.mjs                 bounded child-process runner
+lib/ui.mjs                  settings-page API (status, node, index jobs, tools switch)
+lib/update.mjs              release check, one-click install, Harness restart
 scripts/mcp-launcher.cjs    MCP stdio launcher (copied into the plugin data dir)
+scripts/restart-dsh.mjs     detached Harness restarter (copied into the data dir)
 cordis.patch.yml            the two inserted rows
 tests/run.mjs               unit checks
 scripts/release.ps1         tag + GitHub release (see RELEASING.md)
@@ -216,6 +230,11 @@ scripts/release.ps1         tag + GitHub release (see RELEASING.md)
 
 See [RELEASING.md](./RELEASING.md) for the release flow and [CHANGELOG.md](./CHANGELOG.md) for
 what changed.
+
+## Contributors
+
+- **Fanqi89** — plugin author and maintainer
+  ([@Fanqi89](https://github.com/Fanqi89))
 
 ## Discovery and listings
 

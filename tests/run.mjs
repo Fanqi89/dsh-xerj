@@ -12,7 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { EXE, binaryCandidates, normalizeConfig, resolveBinary, runtimeConfig } from '../lib/xerj.mjs'
 import { targetInfo, defaultVersion } from '../lib/install.mjs'
 import { humanBytes, parseSize } from '../lib/probe.mjs'
-import { defaultPrefix, isInside, makeGuard, sanitizePrefix, validateFolder } from '../lib/ui.mjs'
+import { createUiApi, defaultPrefix, isInside, makeGuard, readToolsEnabled, sanitizePrefix, validateFolder } from '../lib/ui.mjs'
+import { compareVersions, parseVersion } from '../lib/update.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tests = []
@@ -152,7 +153,7 @@ test('cordis.patch.yml inserts both rows with the launcher bootstrap', () => {
 })
 
 test('every shipped JavaScript file parses', () => {
-  const files = ['index.js', 'client.js', 'scripts/mcp-launcher.cjs', 'lib/xerj.mjs', 'lib/run.mjs', 'lib/probe.mjs', 'lib/install.mjs', 'lib/node.mjs', 'lib/ui.mjs']
+  const files = ['index.js', 'client.js', 'scripts/mcp-launcher.cjs', 'scripts/restart-dsh.mjs', 'lib/xerj.mjs', 'lib/run.mjs', 'lib/probe.mjs', 'lib/install.mjs', 'lib/node.mjs', 'lib/ui.mjs', 'lib/update.mjs']
   for (const file of files) {
     const result = spawnSync(process.execPath, ['--check', path.join(ROOT, file)], { encoding: 'utf8' })
     assert.equal(result.status, 0, `${file}: ${result.stderr}`)
@@ -270,6 +271,71 @@ test('client half registers the settings section with the expected identity', as
   } finally {
     delete globalThis.window
   }
+})
+
+test('version comparison and the shipped update assets agree', () => {
+  assert.equal(parseVersion('v1.2.3-rc.1').pre[0], 'rc')
+  assert.equal(compareVersions('0.2.0', '0.3.0'), -1)
+  assert.equal(compareVersions('0.3.0', '0.3.0'), 0)
+  assert.equal(compareVersions('0.3.1', '0.3.0'), 1)
+  assert.equal(compareVersions('1.0.0', '1.0.0-rc.1'), 1)
+  assert.equal(compareVersions('nope', '1.0.0'), null)
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  assert.deepEqual(pkg.contributors, ['Fanqi89'])
+  assert.ok(pkg.files.includes('scripts/restart-dsh.mjs'))
+  assert.ok(fs.existsSync(path.join(ROOT, 'scripts', 'restart-dsh.mjs')))
+  assert.ok(fs.existsSync(path.join(ROOT, 'lib', 'update.mjs')))
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')
+  assert.ok(readme.startsWith('<p align="center"><img src="./icon.svg"'), 'README must start with the icon')
+  assert.match(readme, /## Contributors[\s\S]*Fanqi89/)
+  const client = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
+  assert.ok(client.includes("id: 'dsh-xerj'"))
+  assert.ok(client.includes('/update?force=1'))
+  assert.ok(client.includes("api('/tools'"))
+  assert.ok(client.includes('中文'))
+  assert.ok(client.includes('English'))
+})
+
+test('the tools switch state is read from the plugin data directory', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-xerj-tools-'))
+  const settings = normalizeConfig({ root })
+  assert.equal(readToolsEnabled(settings), true)
+  fs.writeFileSync(path.join(root, 'tools.json'), JSON.stringify({ enabled: false }))
+  assert.equal(readToolsEnabled(settings), false)
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('the tools switch drives the Host tools and the MCP row together', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-xerj-switch-'))
+  const settings = normalizeConfig({ root })
+  const calls = []
+  const pluginManager = {
+    listPlugins: async () => [{ entryId: 'include:xerj-mcp', enabled: false }],
+    setPluginEnabled: async (id, enabled) => {
+      calls.push(['plugin', id, enabled])
+      return { changed: true, application: 'applied' }
+    },
+  }
+  const api = createUiApi({
+    ctx: { get: (name) => (name === 'pluginManager' ? pluginManager : undefined) },
+    settings,
+    packageVersion: '0.3.0',
+    packageDir: ROOT,
+    setHostTools: (enabled) => calls.push(['host', enabled]),
+  })
+  const off = await api.toolsAction({ enabled: false })
+  assert.equal(off.enabled, false)
+  assert.deepEqual(calls[0], ['host', false])
+  assert.deepEqual(calls[1], ['plugin', 'include:xerj-mcp', false])
+  assert.equal(readToolsEnabled(settings), false)
+  calls.length = 0
+  const on = await api.toolsAction({ enabled: true })
+  assert.equal(on.enabled, true)
+  assert.deepEqual(calls[0], ['plugin', 'include:xerj-mcp', true])
+  assert.deepEqual(calls[1], ['host', true])
+  assert.equal(readToolsEnabled(settings), true)
+  fs.rmSync(root, { recursive: true, force: true })
 })
 
 let failures = 0
