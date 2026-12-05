@@ -3,6 +3,16 @@
 All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
 `MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
 
+## [v0.3.1] - 2026-12-05
+
+Chinese README.
+
+### Changed
+
+- `README.md` is now written in Chinese: same structure, commands, configuration table,
+  troubleshooting matrix and license notes as the English version. Code and plugin behaviour are
+  unchanged.
+
 ## [v0.3.0] - 2026-12-05
 
 One-click updates, a context-saving tools switch, and a bilingual page.

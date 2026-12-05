@@ -288,7 +288,7 @@ test('version comparison and the shipped update assets agree', () => {
   assert.ok(fs.existsSync(path.join(ROOT, 'lib', 'update.mjs')))
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')
   assert.ok(readme.startsWith('<p align="center"><img src="./icon.svg"'), 'README must start with the icon')
-  assert.match(readme, /## Contributors[\s\S]*Fanqi89/)
+  assert.match(readme, /## 贡献者[\s\S]*Fanqi89/)
   const client = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
   assert.ok(client.includes("id: 'dsh-xerj'"))
   assert.ok(client.includes('/update?force=1'))

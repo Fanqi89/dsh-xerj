@@ -1,124 +1,112 @@
-<p align="center"><img src="./icon.svg" width="96" height="96" alt="dsh-xerj icon"></p>
+<p align="center"><img src="./icon.svg" width="96" height="96" alt="dsh-xerj 图标"></p>
 
 # dsh-xerj
 
-**XERJ for DeepSeek Harness.** An unofficial [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh) plugin that brings the local [XERJ](https://github.com/xerj-org/xerj) search engine into the harness as native MCP tools — and that can get a fresh machine from "nothing installed" to "indexed and searching" without leaving the conversation.
+**把 XERJ 接入 DeepSeek Harness。** 这是一个非官方的 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）插件：把本地 [XERJ](https://github.com/xerj-org/xerj) 搜索引擎以原生 MCP 工具的形式接进 Harness，并且能让一台全新机器在对话里完成从「什么都没装」到「建好索引、可以搜索」的全过程。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![DSH](https://img.shields.io/badge/dsh-%3E%3D0.2.1--rc.2-6f42c1.svg)](#requirements)
+[![DSH](https://img.shields.io/badge/dsh-%3E%3D0.2.1--rc.2-6f42c1.svg)](#环境要求)
 
-> This is a third-party plugin. It is not part of XERJ and is not affiliated with or endorsed by
-> the XERJ project. The `xerj` binary itself is Apache-2.0 and is downloaded from its official
-> GitHub releases; nothing from XERJ is bundled with this package.
+> 本插件是第三方插件，不属于 XERJ 项目，也与 XERJ 官方没有隶属或背书关系。`xerj` 二进制
+> 本身是 Apache-2.0 许可，由官方 GitHub Release 下载；本插件不内置、也不 fork XERJ 的任何代码。
 
 ---
 
-## What it does
+## 功能
 
-Two layers, installed together:
+两层一起安装：
 
-1. **MCP tools** — the shipped `@deepseek-ai/dsh-mcp-client` starts `xerj mcp` and registers the
-   node's tools as `mcp__xerj__<tool>` (25 tools on xerj `1.0.0-rc.105`): BM25 / semantic / vector
-   / hybrid search, go-to-definition and references over indexed source, batch search, agent
-   memory, the second-brain link index, index maps, budgets, status, live database sources,
-   reference-coding, and the Corpus Hub tools.
-2. **Setup and operations tools** — four Host tools so a machine with no XERJ can be made ready
-   from inside the harness:
+1. **MCP 工具** —— 使用 Harness 自带的 `@deepseek-ai/dsh-mcp-client` 启动 `xerj mcp`，把节点的
+   工具注册为 `mcp__xerj__<tool>`（xerj `1.0.0-rc.105` 下共 25 个）：BM25 / 语义 / 向量 / 混合
+   检索、已索引源码的定义跳转与引用、批量搜索、智能体记忆、第二大脑链接索引、索引地图、预算、
+   状态、实时数据库源、参考代码检索，以及 Corpus Hub 工具。
+2. **安装与运维工具** —— 四个 Host 工具，让一台没有 XERJ 的机器也能在 Harness 里准备好：
 
-| Tool | What it does |
+| 工具 | 作用 |
 |---|---|
-| `xerj_status` | Read-only readiness report: binary path/version/install target, node health at the configured URL, user and system index counts, and the exact next step. |
-| `xerj_install` | Downloads the official XERJ release for this platform into the plugin data directory and verifies the release SHA-256 before unpacking. Pinned version by default, `latest` supported. |
-| `xerj_node` | `status` / `start` / `stop` / `logs` for the local node: starts `xerj --insecure --detach --data-dir <dir> --port <port>`, stops only a process whose command line really is xerj (via `<data-dir>/node.lock.pid`), tails `<data-dir>/node.log`. |
-| `xerj_cli` | Runs the resolved binary with any argv — `autoindex <folder>`, `search`, `def`, `autoindex map`, `init`, `gain`, `--version` — and returns exit code, stdout, stderr. |
+| `xerj_status` | 只读的就绪报告：二进制路径 / 版本 / 安装目标、配置 URL 上节点的健康状态、用户与系统索引数量，以及明确的下一步。 |
+| `xerj_install` | 下载当前平台的官方 XERJ Release 到插件数据目录，解包前校验 Release 的 SHA-256。默认使用钉住的版本，也支持 `latest`。 |
+| `xerj_node` | 本地节点的 `status` / `start` / `stop` / `logs`：`start` 执行 `xerj --insecure --detach --data-dir <dir> --port <port>`；`stop` 只结束命令行确实是 xerj 的进程（通过 `<data-dir>/node.lock.pid`）；`logs` 读取 `<data-dir>/node.log`。 |
+| `xerj_cli` | 用任意 argv 运行解析到的二进制 —— `autoindex <folder>`、`search`、`def`、`autoindex map`、`init`、`gain`、`--version` —— 并返回退出码、stdout、stderr。 |
 
-Everything the tools use (binary discovery, URL, auth, proxy, feedback flag) is resolved from one
-row config and shared with the MCP launcher through `<DSH_HOME>/plugins-data/dsh-xerj/config.json`.
+工具使用的所有配置（二进制发现、URL、认证、代理、反馈开关）都来自同一份行配置，并通过
+`<DSH_HOME>/plugins-data/dsh-xerj/config.json` 与 MCP 启动器共享。
 
-## Settings page
+## 设置页
 
-The page also ships a **Settings → dsh-xerj** section for the operations that should not need a
-tool call:
+插件还提供 **设置 → dsh-xerj** 页面，用来完成那些不该占用一次工具调用的操作：
 
-- **Status**: node reachable/healthy, PID, binary version and path, URL, data directory, index and
-  document counts.
-- **Node**: start, stop, restart.
-- **Embedding backend**: `auto` / `lexical` / `neural` / `proxy`. Switching it restarts the node;
-  the page says plainly that the existing vector index must be rebuilt, because `--embed-mode`
-  does not re-embed an existing index.
-- **Index a workspace**: prefills the current workspace, takes a folder plus an index prefix, runs
-  `xerj autoindex <folder> --url <url> --prefix <prefix>`, and shows the output tail with a cancel
-  button. The XERJ data directory lives in the plugin data area; the page refuses a folder that
-  contains it (that is the "autoindex scans its own growing log" failure) or that lives inside it.
-- **XERJ tools on/off**: unloads the four Host tools and the `xerj-mcp` row live, so the 25 MCP
-  tools stop costing context without removing the plugin or this page. Turning it back on reloads
-  both; the choice is persisted per profile.
-- **Check for updates**: compares the loaded package version with the newest GitHub release. When
-  one is newer the page opens a dialog with **Cancel** and **Install**; Install runs the Harness'
-  own `pluginManager.installBundle('github:Fanqi89/dsh-xerj#v<tag>')` and then restarts the Harness
-  through a detached helper so the new version loads.
-- **中文 / English** in the top-right corner (also the default follows the browser language).
+- **状态**：节点是否可达 / 健康、PID、二进制版本与路径、URL、数据目录、索引数与文档数。
+- **节点**：启动、停止、重启。
+- **嵌入后端**：`auto` / `lexical` / `neural` / `proxy`。切换会重启节点；页面会明确提示现有
+  向量索引必须重建，因为 `--embed-mode` 不会重新嵌入已有索引。
+- **索引工作区**：自动填入当前工作区，接受一个目录加一个索引前缀，执行
+  `xerj autoindex <folder> --url <url> --prefix <prefix>`，并显示输出尾部与取消按钮。XERJ
+  数据目录位于插件数据区；如果所选目录包含该数据目录（即「autoindex 扫到自己不断增长的
+  日志」那种故障），或者目录本身在数据目录里，页面会直接拒绝。
+- **XERJ 工具开 / 关**：立即卸载四个 Host 工具并停用 `xerj-mcp` 行，让 25 个 MCP 工具不再占用
+  会话上下文，同时不卸载插件、也不影响这个设置页。重新打开会把两者都加载回来；选择按 profile
+  持久化。
+- **检查更新**：把当前加载的包版本与 GitHub 最新 Release 对比。有新版本时页面弹出对话框，左侧
+  **取消**、右侧 **安装**；安装会调用 Harness 自己的
+  `pluginManager.installBundle('github:Fanqi89/dsh-xerj#v<tag>')`，然后通过一个分离的辅助进程
+  重启 Harness，让新版本加载。
+- 右上角 **中文 / English** 切换（首次打开跟随浏览器语言）。
 
-The page talks to the Host through a small same-origin API under `/dsh-xerj/api/*`. Those routes
-are loopback/origin-fenced, and when the Harness exposes `connection.requestRejection` they also
-require the current browser session — an unauthenticated request is answered with 401. `xerj_node`
-and `xerj_cli` remain the agent-side paths to the same operations.
+设置页通过 `/dsh-xerj/api/*` 下的一组同源小 API 与 Host 通信。这些路由只接受回环地址、
+做了来源校验，并且在 Harness 提供 `connection.requestRejection` 时要求当前浏览器会话 ——
+未认证请求会返回 401。`xerj_node` 和 `xerj_cli` 仍然是 agent 侧操作同一批能力的入口。
 
-## Requirements
+## 环境要求
 
-- DeepSeek Harness `>= 0.2.1-rc.2` (`engines.dsh`). Node comes with the harness; nothing to install.
-- Windows, macOS or Linux (x86-64 or arm64). The installer picks the matching official release
-  asset; the plugin itself is plain JavaScript.
-- The XERJ binary. Use `xerj_install` (recommended) or install it yourself from
-  <https://xerj.org/get> and either put it on `PATH` or point `binPath` at it. Common locations
-  are discovered automatically: the plugin's own `bin/`, `PATH`, `%LOCALAPPDATA%\Programs\xerj`,
-  `~/.local/bin`, `/usr/local/bin`, `/opt/homebrew/bin`.
-- No XERJ node needs to be running for the MCP tools to *appear* — `initialize` and `tools/list`
-  work without a node. Tool calls need one; `xerj_node start` provides it.
+- DeepSeek Harness `>= 0.2.1-rc.2`（`engines.dsh`）。Node 随 Harness 提供，无需另外安装。
+- Windows、macOS 或 Linux（x86-64 或 arm64）。安装器会自动选择匹配的官方 Release 产物；
+  插件本身是纯 JavaScript。
+- XERJ 二进制。推荐用 `xerj_install`，或者自行从 <https://xerj.org/get> 安装，然后放进 `PATH`
+  或通过 `binPath` 指定。以下常见位置会被自动发现：插件自己的 `bin/`、`PATH`、
+  `%LOCALAPPDATA%\Programs\xerj`、`~/.local/bin`、`/usr/local/bin`、`/opt/homebrew/bin`。
+- **MCP 工具要「出现」并不需要节点在运行** —— `initialize` / `tools/list` 不需要节点；但真正
+  调用工具需要节点，用 `xerj_node start` 启动即可。
 
-## Install
+## 安装
 
-From GitHub (after this repository is published under your account, replace the owner):
+从 GitHub 安装（仓库发布到你的账号下之后，记得把 owner 换成自己的）：
 
 ```sh
 dsh plugin --profile desktop add github:Fanqi89/dsh-xerj
 ```
 
-From a local checkout (no build step — the package is plain ESM):
+从本地源码安装（无需构建 —— 包就是纯 ESM）：
 
 ```sh
 dsh plugin --profile desktop add link:C:/Users/you/Desktop/dsh-xerj
 ```
 
-Inside the harness, `plugin_manager` `install_bundle` with the absolute package directory does the
-same. Then **reload the plugin** (plugin page toggle) or restart the harness so the `xerj-mcp` row
-starts.
+在 Harness 内，用 `plugin_manager` 的 `install_bundle` 传绝对包目录也能达到同样效果。装好后
+**重新加载插件**（插件页开关）或重启 Harness，让 `xerj-mcp` 行启动。
 
-> If you previously installed XERJ's own `xerj-dsh` bundle (the `dsh/` directory in the XERJ repo),
-> remove it first. Both use `serverName: xerj`, and a duplicate server name fails the later
-> instance at load.
+> 如果你之前装过 XERJ 自带的 `xerj-dsh` bundle（XERJ 仓库里的 `dsh/` 目录），请先卸载它。
+> 两者都使用 `serverName: xerj`，重复的 server name 会让后加载的实例启动失败。
 
-## First run
+## 首次使用
 
-1. `xerj_status` — tells you exactly what is missing.
-2. `xerj_install` — downloads the pinned official binary into
-   `<DSH_HOME>/plugins-data/dsh-xerj/bin/`, verifies SHA-256, prints `xerj --version`.
-3. Reload the plugin if the `mcp__xerj__*` tools are not in the tool list yet (the MCP row was
-   waiting for a binary).
-4. `xerj_node` with `action: "start"` — starts the node with the plugin's own data directory
-   (`<DSH_HOME>/plugins-data/dsh-xerj/data`), waits until it serves, and shows the log tail.
-5. `xerj_cli` with `["autoindex", "<path to a project>"]` — indexes the folder.
-6. Search with the MCP tools, e.g. `mcp__xerj__xerj_search` with
-   `{"prefix": "<prefix>", "query": "how do we rotate the WAL segment"}`. `xerj_status` lists the
-   index names so you know the prefix.
+1. `xerj_status` —— 明确告诉你还缺什么。
+2. `xerj_install` —— 把钉住版本的官方二进制下载到
+   `<DSH_HOME>/plugins-data/dsh-xerj/bin/`，校验 SHA-256，并打印 `xerj --version`。
+3. 如果工具列表里还没有 `mcp__xerj__*`，重新加载插件（MCP 行之前在等二进制）。
+4. `xerj_node`，`action: "start"` —— 用插件自己的数据目录
+   （`<DSH_HOME>/plugins-data/dsh-xerj/data`）启动节点，等待它开始服务，并显示日志尾部。
+5. `xerj_cli`，参数 `["autoindex", "<项目目录>"]` —— 为这个目录建索引。
+6. 用 MCP 工具搜索，例如 `mcp__xerj__xerj_search`，参数
+   `{"prefix": "<prefix>", "query": "how do we rotate the WAL segment"}`。`xerj_status` 会列出
+   索引名，方便确认前缀。
 
-From the shell, the same node is `xerj --detach --insecure --data-dir <dir> --port 9200`.
+在 shell 里，同一个节点等价于 `xerj --detach --insecure --data-dir <dir> --port 9200`。
 
-## Configuration
+## 配置
 
-The row config lives in `cordis.patch.yml` (`xerj-host` row). To change it, add a **full config
-override** to your profile patch — an override replaces the whole config, so restate every field
-you want to keep:
+行配置写在 `cordis.patch.yml` 的 `xerj-host` 行里。要改配置，请在 profile patch 中添加一份
+**完整覆盖** —— 覆盖会整体替换原来的 config，所以需要把想保留的字段全部重写一遍：
 
 ```yaml
 # %DSH_HOME%/profiles/<profile>/cordis.patch.yml
@@ -132,126 +120,119 @@ you want to keep:
     proxy: 'http://127.0.0.1:7890'
 ```
 
-| Key | Default | Meaning |
+| 键 | 默认值 | 含义 |
 |---|---|---|
-| `url` | `http://127.0.0.1:9200` | Node base URL (`XERJ_URL` for the MCP server and CLI). Use **http**, not https: XERJ serves no TLS even when auth is on. |
-| `port` | URL port (`9200`) | Port `xerj_node start` binds. Keep it consistent with `url`. `--port N` also claims `N+1` (native REST) and `N+2` (gRPC); a busy port is fatal. |
-| `auth` | unset | `ApiKey <key>` for an auth-on node (key = `<data-dir>/admin.key`). Also exported as `XERJ_AUTH` and `XERJ_API_KEY`. A loopback node can often discover its own key, so this is only needed when discovery does not apply. |
-| `binPath` | unset | Explicit path to a `xerj` binary; wins over discovery. `XERJ_BIN` is also honoured. |
-| `root` | `<DSH_HOME>/plugins-data/dsh-xerj` | Plugin data directory (managed binary, config, logs). `DSH_XERJ_ROOT` overrides the default. |
-| `dataDir` | `<root>/data` | XERJ data directory used by `xerj_node start`; `<dataDir>/node.log` is the node log. Keep it outside any folder you autoindex. |
-| `xerjVersion` | `1.0.0-rc.105` | Version `xerj_install` downloads when no version is passed. |
-| `extraMcpArgs` | `[]` | Extra argv for `xerj mcp`, e.g. `["--no-autostart"]`. |
-| `disableFeedback` | `true` | Sets `XERJ_DISABLE_FEEDBACK=true`: the field-report tools send nothing. |
-| `noAutostart` | `true` | Sets `XERJ_NO_AUTOSTART=1`: `xerj mcp` never spawns a node behind your back; the plugin starts it explicitly. Set `false` to let `xerj mcp` start one. |
-| `proxy` | unset | Proxy for the binary download. Else `HTTPS_PROXY`/`HTTP_PROXY`, else the OS proxy setting (Windows registry / macOS SystemConfiguration). |
-| `downloadBase` | GitHub releases URL | Mirror override for the download base (e.g. a GitHub proxy). |
-| `verifyChecksum` | `true` | Verify the release `.sha256` before unpacking. Leave on. |
-| `libc` | `gnu` | Linux asset flavour: `gnu` (default) or `musl`. |
-| `insecure` | `true` | `xerj_node start` passes `--insecure` (loopback, no API key). This is the documented one-user dev setup; see Security. |
-| `nodeStartTimeoutMs` | `90000` | How long `xerj_node start` waits for the node to serve. |
+| `url` | `http://127.0.0.1:9200` | 节点基础 URL（也是 MCP 服务器与 CLI 的 `XERJ_URL`）。请用 **http** 而不是 https：XERJ 即使开了认证也不提供 TLS。 |
+| `port` | URL 中的端口（`9200`） | `xerj_node start` 绑定的端口，需与 `url` 保持一致。`--port N` 还会占用 `N+1`（native REST）和 `N+2`（gRPC）；端口被占会直接失败。 |
+| `auth` | 未设置 | 开启认证的节点使用的 `ApiKey <key>`（key 在 `<data-dir>/admin.key`）。同时导出为 `XERJ_AUTH` 与 `XERJ_API_KEY`。回环节点通常能自己发现 key，所以只有发现机制不适用时才需要设置。 |
+| `binPath` | 未设置 | 显式指定 `xerj` 二进制路径，优先于自动发现。也支持 `XERJ_BIN`。 |
+| `root` | `<DSH_HOME>/plugins-data/dsh-xerj` | 插件数据目录（托管的二进制、配置、日志）。`DSH_XERJ_ROOT` 可覆盖默认值。 |
+| `dataDir` | `<root>/data` | `xerj_node start` 使用的 XERJ 数据目录；`<dataDir>/node.log` 是节点日志。请放在任何会被 autoindex 的目录之外。 |
+| `xerjVersion` | `1.0.0-rc.105` | 未指定版本时 `xerj_install` 下载的版本。 |
+| `extraMcpArgs` | `[]` | 传给 `xerj mcp` 的额外 argv，例如 `["--no-autostart"]`。 |
+| `disableFeedback` | `true` | 设置 `XERJ_DISABLE_FEEDBACK=true`：field report 类工具不会发送任何内容。 |
+| `noAutostart` | `true` | 设置 `XERJ_NO_AUTOSTART=1`：`xerj mcp` 不会在你背后偷偷拉起节点，改由插件显式启动。设为 `false` 则允许 `xerj mcp` 自己启动节点。 |
+| `proxy` | 未设置 | 下载二进制时使用的代理。否则依次使用 `HTTPS_PROXY` / `HTTP_PROXY`、操作系统代理设置（Windows 注册表 / macOS SystemConfiguration）。 |
+| `downloadBase` | GitHub Release URL | 下载基础地址的镜像覆盖（例如 GitHub 加速代理）。 |
+| `verifyChecksum` | `true` | 解包前校验 Release 的 `.sha256`。建议保持开启。 |
+| `libc` | `gnu` | Linux 产物变体：`gnu`（默认）或 `musl`。 |
+| `insecure` | `true` | `xerj_node start` 传 `--insecure`（仅回环，不需要 API key）。这是官方文档里的单用户开发模式，详见「安全说明」。 |
+| `nodeStartTimeoutMs` | `90000` | `xerj_node start` 等待节点开始服务的最长时间。 |
 
-## Nodes, data and MCP lifetime
+## 节点、数据与 MCP 生命周期
 
-- The node is a long-lived local service. `xerj_node start` uses `--detach`, so it survives the
-  harness process; `xerj_node stop` terminates it (XERJ has no `stop` command — the plugin reads
-  `<dataDir>/node.lock.pid`, checks the command line, and kills that process).
-- `xerj mcp` works with no node for `initialize` / `tools/list`; a tool call without a node returns
-  an `isError` result explaining what to start.
-- With `noAutostart: false`, XERJ itself may start a detached node on the first tool call, using
-  the arguments recorded in the data directory. The plugin defaults to `true` so there is exactly
-  one data directory and no hidden server.
-- Stop is safe: XERJ fsyncs its WAL on POSIX SIGTERM and tolerates a Windows terminate; restarting
-  on the same data directory reopened the same indices in testing.
+- 节点是一个长期运行的本地服务。`xerj_node start` 使用 `--detach`，因此它能独立于 Harness
+  进程存活；`xerj_node stop` 负责结束它（XERJ 没有 `stop` 命令 —— 插件读取
+  `<dataDir>/node.lock.pid`，核对命令行后再结束对应进程）。
+- `xerj mcp` 在没有节点时也能完成 `initialize` / `tools/list`；真正调用工具而节点不在时，
+  会返回一个 `isError` 结果并说明需要启动什么。
+- 当 `noAutostart: false` 时，XERJ 可能在第一次工具调用时自己拉起一个 detached 节点，参数
+  取自数据目录里的记录。插件默认是 `true`，以保证只有一个数据目录、没有隐藏的后台服务。
+- 停止是安全的：POSIX 下 XERJ 会在收到 SIGTERM 时 fsync WAL，Windows 下也能容忍进程被
+  终止；实测在同一个数据目录上重启后，原有索引都能正常重新打开。
 
-## Security notes
+## 安全说明
 
-- **`--insecure` is a trust boundary.** It disables auth, so anything that can reach the port can
-  read and delete every index and `/_memory` namespace. XERJ binds `127.0.0.1` only, and the plugin
-  never binds a non-loopback address.
-- **DSH scrubs credential-like environment variables** from child processes, so exporting
-  `XERJ_AUTH` in your shell may not reach the MCP server. Put it in the row config (`auth`) — the
-  launcher passes it explicitly.
-- **Field reports.** XERJ's MCP instructions invite the model to send a "field report" off-machine.
-  The plugin sets `XERJ_DISABLE_FEEDBACK=true` by default, which makes the report tools send
-  nothing; the invitation text itself still appears in the server's instructions. Set
-  `disableFeedback: false` only if you want to participate.
-- The download is verified against the release's published SHA-256 before anything is unpacked.
-  The plugin only writes inside its own data directory.
+- **`--insecure` 是一条信任边界。** 它关闭认证，因此任何能连上该端口的人都能读取和删除所有
+  索引以及 `/_memory` 命名空间。XERJ 只监听 `127.0.0.1`，插件也不会绑定任何非回环地址。
+- **DSH 会从子进程环境中清理形似凭据的环境变量**，所以在 shell 里 export 的 `XERJ_AUTH`
+  不一定能传到 MCP 服务器。请写进行配置的 `auth` 字段 —— 启动器会显式传递它。
+- **Field report。** XERJ 的 MCP instructions 会邀请模型向机器外发送「field report」。插件默认
+  设置 `XERJ_DISABLE_FEEDBACK=true`，使报告类工具什么都不发；但邀请文案本身仍会出现在服务器的
+  instructions 里。只有你确实想参与时才把 `disableFeedback` 设为 `false`。
+- 下载内容在解包前会按 Release 公布的 SHA-256 校验；插件只写入自己的数据目录内部。
 
-## Troubleshooting
+## 故障排查
 
-| Symptom | Fix |
+| 现象 | 处理 |
 |---|---|
-| `mcp__xerj__*` tools are missing | The MCP row could not start. Check `xerj_status`; if the binary was just installed, reload the plugin (or restart the harness). The launcher log is `<root>/launcher.log`. |
-| `xerj_status` says the binary is not installed | `xerj_install`, or install from <https://xerj.org/get> and set `binPath`. |
-| MCP tool calls return an error about the node | No node at `url`. `xerj_node` `start`, then retry. |
-| `xerj_node start` fails: port busy | Another process owns 9200 (or N/N+1/N+2). Pick a free port **and** set `url`/`port` together. |
-| Download is very slow or fails | Set `proxy` (or `HTTPS_PROXY`) and retry. `xerj_install` tries the detected system proxy first, then direct. |
-| Node answers but 401 | You are on an auth-on node. Start it with `--insecure` (default here), or set `auth: "ApiKey <key>"`. |
-| `autoindex` cannot reach a non-default port | `xerj autoindex` ignores `XERJ_URL` and takes `--url`; pass `["autoindex", "<folder>", "--url", "http://127.0.0.1:<port>"]` to `xerj_cli`. |
-| Updating the binary while the harness runs | Windows cannot overwrite the image of a running `xerj.exe`, so `xerj_install` renames the old image aside and installs the new one. Reload the plugin (or restart the harness) so the MCP row runs the new binary; the leftover `.old-*` image is pruned on the next plugin load. |
-| Index count shows 0 but searches work | System `.xerj-*` indices are hidden; `xerj_status` counts user indices only and reports system indices separately. |
+| 工具列表里没有 `mcp__xerj__*` | MCP 行没能启动。先看 `xerj_status`；如果刚装完二进制，重新加载插件（或重启 Harness）。启动器日志在 `<root>/launcher.log`。 |
+| `xerj_status` 说二进制未安装 | 执行 `xerj_install`，或从 <https://xerj.org/get> 安装后设置 `binPath`。 |
+| MCP 工具调用报节点相关错误 | `url` 上没有节点。用 `xerj_node` 的 `start` 启动后重试。 |
+| `xerj_node start` 报端口被占用 | 9200（或 N/N+1/N+2）被其他进程占用。换一个空闲端口，并**同时**修改 `url` / `port`。 |
+| 下载很慢或失败 | 设置 `proxy`（或 `HTTPS_PROXY`）后重试。`xerj_install` 会先尝试检测到的系统代理，再直连。 |
+| 节点有响应但返回 401 | 你连的是开启认证的节点。用 `--insecure` 启动（本插件默认如此），或设置 `auth: "ApiKey <key>"`。 |
+| `autoindex` 连不上非默认端口 | `xerj autoindex` 会忽略 `XERJ_URL`，只认 `--url`；给 `xerj_cli` 传 `["autoindex", "<folder>", "--url", "http://127.0.0.1:<port>"]`。 |
+| Harness 运行中升级二进制 | Windows 无法覆盖正在运行的 `xerj.exe` 镜像，所以 `xerj_install` 会把旧镜像改名挪开再安装新版本。重新加载插件（或重启 Harness）让 MCP 行运行新二进制；遗留的 `.old-*` 镜像会在下次插件加载时清理。 |
+| 索引数显示 0 但能搜到内容 | 系统级 `.xerj-*` 索引是隐藏的；`xerj_status` 只统计用户索引，并单独报告系统索引。 |
 
-## Update / uninstall
-
-```sh
-dsh plugin --profile desktop add github:Fanqi89/dsh-xerj      # update to main
-dsh plugin --profile desktop remove dsh-xerj                  # uninstall the plugin
-```
-
-Uninstalling the plugin does **not** delete the installed binary or the XERJ data directory
-(`<DSH_HOME>/plugins-data/dsh-xerj`). Delete that directory to reclaim the space.
-
-## Development
+## 更新 / 卸载
 
 ```sh
-node tests/run.mjs          # unit checks, no DSH/XERJ/network needed
+dsh plugin --profile desktop add github:Fanqi89/dsh-xerj      # 更新到 main
+dsh plugin --profile desktop remove dsh-xerj                  # 卸载插件
 ```
 
-Layout:
+卸载插件**不会**删除已安装的二进制和 XERJ 数据目录（`<DSH_HOME>/plugins-data/dsh-xerj`）。
+要回收空间请手动删除该目录。
 
-```
-index.js                    Host half: the four tools and the settings-page routes
-client.js                   Client half: Settings → dsh-xerj (status, node, index, tools, update)
-lib/xerj.mjs                config normalization, binary discovery, env, paths
-lib/install.mjs             platform asset mapping, verified download, unpack
-lib/node.mjs                node status/start/stop/logs
-lib/probe.mjs               Elasticsearch-compatible HTTP probe
-lib/run.mjs                 bounded child-process runner
-lib/ui.mjs                  settings-page API (status, node, index jobs, tools switch)
-lib/update.mjs              release check, one-click install, Harness restart
-scripts/mcp-launcher.cjs    MCP stdio launcher (copied into the plugin data dir)
-scripts/restart-dsh.mjs     detached Harness restarter (copied into the data dir)
-cordis.patch.yml            the two inserted rows
-tests/run.mjs               unit checks
-scripts/release.ps1         tag + GitHub release (see RELEASING.md)
+## 开发
+
+```sh
+node tests/run.mjs          # 单元检查，不需要 DSH / XERJ / 网络
 ```
 
-See [RELEASING.md](./RELEASING.md) for the release flow and [CHANGELOG.md](./CHANGELOG.md) for
-what changed.
+代码结构：
 
-## Contributors
+```
+index.js                    Host 半：四个工具与设置页路由
+client.js                   Client 半：设置 → dsh-xerj（状态、节点、索引、工具、更新）
+lib/xerj.mjs                配置归一化、二进制发现、环境变量、路径
+lib/install.mjs             平台产物映射、校验下载、解包
+lib/node.mjs                节点 status/start/stop/logs
+lib/probe.mjs               兼容 Elasticsearch 的 HTTP 探测
+lib/run.mjs                 有界的子进程运行器
+lib/ui.mjs                  设置页 API（状态、节点、索引作业、工具开关）
+lib/update.mjs              Release 检查、一键安装、Harness 重启
+scripts/mcp-launcher.cjs    MCP stdio 启动器（会被复制到插件数据目录）
+scripts/restart-dsh.mjs     分离的 Harness 重启器（会被复制到数据目录）
+cordis.patch.yml            插入的两行
+tests/run.mjs               单元检查
+scripts/release.ps1         打标签 + GitHub Release（见 RELEASING.md）
+```
 
-- **Fanqi89** — plugin author and maintainer
-  ([@Fanqi89](https://github.com/Fanqi89))
+发布流程见 [RELEASING.md](./RELEASING.md)，变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
-## Discovery and listings
+## 贡献者
 
-The repository carries the metadata DSH plugin indexes read: `dsh.plugin.json` (id, version,
-contributed tools/MCP server), the `dsh` / `dsh-plugin` / `deepseek-harness` keywords in
-`package.json`, GitHub topics, a localised title/description, an SVG icon, a plain MIT `LICENSE`
-and a tagged release.
+- **Fanqi89** —— 插件作者与维护者
+  （[@Fanqi89](https://github.com/Fanqi89)）
 
-It has been submitted to the [Open Plugin Market](https://dshopen.org/) index
-([request](https://github.com/polang233/dsh-plugin-index/issues/1000)). dpharness.com and
-dshmarketplace.dev index public GitHub repositories and the `dsh-plugin` topic automatically, so
-the repository metadata above is what keeps it discoverable there.
+## 收录与上架
 
-## Upstream and license
+仓库带齐了 DSH 插件索引会读取的元数据：`dsh.plugin.json`（id、version、贡献的工具 / MCP
+server）、`package.json` 里的 `dsh` / `dsh-plugin` / `deepseek-harness` 关键词、GitHub topics、
+本地化的标题与描述、SVG 图标、纯 MIT 的 `LICENSE`，以及带标签的 Release。
 
-- XERJ: <https://github.com/xerj-org/xerj> — Apache-2.0. The plugin downloads the official release
-  binaries; it does not bundle or fork XERJ.
-- DeepSeek Harness: <https://github.com/deepseek-ai/deepseek-harness>.
-- This plugin: MIT, see [LICENSE](./LICENSE) and [NOTICE.md](./NOTICE.md). It is unofficial; XERJ's
-  own DSH integration is the configuration-only bundle in the `dsh/` directory of the XERJ repo.
+本插件已提交到 [开放插件市场](https://dshopen.org/) 的索引
+（[申请](https://github.com/polang233/dsh-plugin-index/issues/1000)）。dpharness.com 与
+dshmarketplace.dev 会自动抓取公开 GitHub 仓库和 `dsh-plugin` topic，因此上面这些仓库元数据
+就是它能在这些站点被找到的原因。
+
+## 上游与许可
+
+- XERJ：<https://github.com/xerj-org/xerj> —— Apache-2.0。本插件只下载官方 Release 二进制，
+  不内置、不 fork XERJ。
+- DeepSeek Harness：<https://github.com/deepseek-ai/deepseek-harness>。
+- 本插件：MIT，详见 [LICENSE](./LICENSE) 与 [NOTICE.md](./NOTICE.md)。它是非官方插件；XERJ
+  自己的 DSH 集成是 XERJ 仓库 `dsh/` 目录下的 configuration-only bundle。
