@@ -16,7 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { probeNode, humanBytes } from './lib/probe.mjs'
-import { installXerj, installedVersion, targetInfo, defaultVersion } from './lib/install.mjs'
+import { installXerj, installedVersion, targetInfo, defaultVersion, pruneOldBinaries } from './lib/install.mjs'
 import { startNode, stopNode, nodeStatus, readNodeLog, findPortOwner } from './lib/node.mjs'
 import { run } from './lib/run.mjs'
 import {
@@ -369,6 +369,10 @@ function installLauncher(settings) {
   const target = launcherPath(settings)
   fs.copyFileSync(source, target)
   writeRuntimeConfig(settings)
+  // A previous install that replaced an in-use xerj.exe left a .old-* image behind (Windows
+  // cannot delete a mapped file). The old MCP process is gone by the time a fresh plugin load
+  // runs, so this is the moment it can be reclaimed.
+  pruneOldBinaries(path.join(settings.root, 'bin'))
   return target
 }
 

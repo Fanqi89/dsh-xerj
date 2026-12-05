@@ -19,7 +19,10 @@ First public version.
 - `xerj_install`: downloads the official XERJ release for the current platform (x86-64/arm64;
   Windows zip, macOS and Linux tarballs; glibc or musl) into the plugin data directory, verifies
   the published SHA-256, unpacks with the system `tar`, and reports `xerj --version`. Pinned
-  version by default, `latest` supported, `downloadBase` mirror override.
+  version by default, `latest` supported, `downloadBase` mirror override. Proxy order is explicit
+  config, then `HTTPS_PROXY`/`HTTP_PROXY`, then the OS proxy setting. The downloaded archive is
+  deleted after a successful install; if the MCP row currently holds the binary open on Windows,
+  the old image is renamed aside and pruned on the next plugin load.
 - `xerj_node`: `status` / `start` / `stop` / `logs` for the local node (`--detach --insecure
   --data-dir <dir> --port <port>`); stop reads `<dataDir>/node.lock.pid` and refuses to kill a
   process whose command line is not xerj.

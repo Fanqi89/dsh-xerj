@@ -159,6 +159,7 @@ you want to keep:
 | Download is very slow or fails | Set `proxy` (or `HTTPS_PROXY`) and retry. `xerj_install` tries the detected system proxy first, then direct. |
 | Node answers but 401 | You are on an auth-on node. Start it with `--insecure` (default here), or set `auth: "ApiKey <key>"`. |
 | `autoindex` cannot reach a non-default port | `xerj autoindex` ignores `XERJ_URL` and takes `--url`; pass `["autoindex", "<folder>", "--url", "http://127.0.0.1:<port>"]` to `xerj_cli`. |
+| Updating the binary while the harness runs | Windows cannot overwrite the image of a running `xerj.exe`, so `xerj_install` renames the old image aside and installs the new one. Reload the plugin (or restart the harness) so the MCP row runs the new binary; the leftover `.old-*` image is pruned on the next plugin load. |
 | Index count shows 0 but searches work | System `.xerj-*` indices are hidden; `xerj_status` counts user indices only and reports system indices separately. |
 
 ## Update / uninstall
