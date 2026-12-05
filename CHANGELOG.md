@@ -30,7 +30,10 @@ First public version.
 - Config for URL, auth, binary path, data directory, port, install version/root, MCP args,
   proxy (explicit, then environment, then the OS proxy setting), checksum verification, libc
   flavour, feedback opt-out and node autostart policy.
-- Display metadata: localized title/description (`en`, `zh`) and an original SVG icon.
+- Display metadata: plugin display name `dsh-xerj`, localized title/description (`en`, `zh`) and an
+  original SVG icon. `dsh.plugin.json` declares the contributed tools/MCP server, and
+  `package.json` carries the marketplace fields (`keywords` with `dsh` / `dsh-plugin` /
+  `deepseek-harness`, `repository`, `license`, `icon`, `engines.dsh`).
 - `tests/run.mjs`: 12 unit checks covering config normalization, binary discovery order, target
   asset mapping, launcher resolution, the patch shape, and syntax of every shipped JS file.
 - `scripts/release.ps1`: version/engine/syntax/tag checks, annotated tag, push, GitHub release
