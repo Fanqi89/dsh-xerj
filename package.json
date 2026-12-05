@@ -1,11 +1,11 @@
 {
   "name": "dsh-xerj",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "XERJ for DeepSeek Harness: connects the local XERJ search engine (BM25/vector/hybrid, code search, agent memory) as mcp__xerj__* MCP tools, and adds install/status/node/CLI tools so a fresh machine can be set up without leaving the harness.",
   "license": "MIT",
-  "author": "fanqi",
+  "author": "Fanqi89",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Fanqi89/dsh-xerj.git"

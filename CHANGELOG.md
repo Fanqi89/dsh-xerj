@@ -3,6 +3,26 @@
 All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
 `MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
 
+## [v0.1.1] - 2026-12-05
+
+Metadata and release-tooling correction.
+
+### Changed
+
+- Package author and LICENSE copyright holder are now `Fanqi89` (not `fanqi`), so plugin indexes
+  and release pages show the same account that owns the repository.
+- `LICENSE` is plain MIT text; third-party notices moved to `NOTICE.md` (GitHub and plugin indexes
+  now detect the license as MIT).
+
+### Fixed
+
+- `scripts/release.ps1`: tolerate harmless native stderr from git/curl; update an existing release
+  by numeric id (the GitHub API has no PATCH-by-tag); use forward slashes in the curl config data
+  path; parse the CHANGELOG heading without leaking its date into the release body.
+- `scripts/make-release-json.mjs`: accept `--body-file` (kebab-case) as documented.
+- Added `release.ps1 -Resume` to create or update only the GitHub release when the tag already
+  exists on origin.
+
 ## [v0.1.0] - 2026-12-05
 
 First public version.
