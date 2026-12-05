@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
+`MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
+
+## [v0.1.0] - 2026-12-05
+
+First public version.
+
+### Added
+
+- `xerj-mcp` row: the shipped `@deepseek-ai/dsh-mcp-client` starts `xerj mcp` over stdio, so the
+  node's tools register as `mcp__xerj__<tool>` (25 tools on XERJ `1.0.0-rc.105`). The row runs on
+  the harness's own Node (`command: !!js process.execPath` + `ELECTRON_RUN_AS_NODE=1`) and starts
+  through `scripts/mcp-launcher.cjs`, which resolves the binary, builds the child environment and
+  forwards termination signals with a hard exit guard.
+- `xerj_status`: binary path/source/version, node health, user and system index counts, and the
+  exact next step when something is missing.
+- `xerj_install`: downloads the official XERJ release for the current platform (x86-64/arm64;
+  Windows zip, macOS and Linux tarballs; glibc or musl) into the plugin data directory, verifies
+  the published SHA-256, unpacks with the system `tar`, and reports `xerj --version`. Pinned
+  version by default, `latest` supported, `downloadBase` mirror override.
+- `xerj_node`: `status` / `start` / `stop` / `logs` for the local node (`--detach --insecure
+  --data-dir <dir> --port <port>`); stop reads `<dataDir>/node.lock.pid` and refuses to kill a
+  process whose command line is not xerj.
+- `xerj_cli`: run any xerj command with argv (no shell), captured exit code/stdout/stderr.
+- Config for URL, auth, binary path, data directory, port, install version/root, MCP args,
+  proxy (explicit, then environment, then the OS proxy setting), checksum verification, libc
+  flavour, feedback opt-out and node autostart policy.
+- Display metadata: localized title/description (`en`, `zh`) and an original SVG icon.
+- `tests/run.mjs`: 12 unit checks covering config normalization, binary discovery order, target
+  asset mapping, launcher resolution, the patch shape, and syntax of every shipped JS file.
+- `scripts/release.ps1`: version/engine/syntax/tag checks, annotated tag, push, GitHub release
+  creation or update, and read-back verification (`-CheckOnly` runs the checks only).
+
+### Behaviour notes
+
+- `XERJ_NO_AUTOSTART=1` is set by default, so `xerj mcp` never spawns a node behind the user's
+  back; the plugin starts it explicitly with `xerj_node`. Set `noAutostart: false` to allow it.
+- `XERJ_DISABLE_FEEDBACK=true` is set by default: the XERJ field-report tools send nothing.
+- Deliberately uses `http://` — XERJ serves no TLS even when auth is on.
+- `--port N` also claims `N+1` (native REST) and `N+2` (gRPC); the plugin keeps `url`/`port`
+  consistent and documents the collision behaviour.

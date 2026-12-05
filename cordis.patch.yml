@@ -1,0 +1,76 @@
+# dsh-xerj — XERJ (https://github.com/xerj-org/xerj, Apache-2.0) for DeepSeek Harness.
+#
+# Two rows, both inserted by this bundle:
+#
+#   1. xerj-host  — this package's Host half. Four tools: xerj_status (readiness report),
+#      xerj_install (download the official binary for this machine + verify SHA-256),
+#      xerj_node (status/start/stop/logs of the local node) and xerj_cli (run any xerj
+#      command, e.g. `autoindex <folder>`). It also copies scripts/mcp-launcher.cjs to
+#      <root> and writes <root>/config.json for the row below, so the launcher and the tools
+#      resolve the same binary, URL and auth.
+#
+#   2. xerj-mcp   — the shipped @deepseek-ai/dsh-mcp-client running `xerj mcp` (stdio). Its
+#      tools register as mcp__xerj__<tool> (25 tools on xerj 1.0.0-rc.105). command is the
+#      Harness executable with ELECTRON_RUN_AS_NODE=1 so it runs on the Node build DSH ships
+#      (a Finder-launched macOS app has no user node on PATH; without that env the Electron
+#      binary would boot a second UI). The inline bootstrap waits for the Host half to install
+#      the launcher, then hands the stdio stream to `xerj mcp`.
+#
+# `xerj mcp` talks to a XERJ node and starts a stopped local node by itself (set
+# `noAutostart: true` to disable). The node needs a binary: xerj_install, or https://xerj.org/get.
+#
+# Config knobs on the xerj-host row (a profile override replaces this whole config, so restate
+# every field you want to keep):
+#   url: 'http://127.0.0.1:9200'   node base URL (also XERJ_URL for the MCP server)
+#   auth: 'ApiKey <key>'           when the node is NOT started with --insecure (<data-dir>/admin.key)
+#   binPath: 'D:\\tools\\xerj.exe'  use a specific binary instead of discovery
+#   root: 'D:\\dsh-xerj'           plugin data directory (default <DSH_HOME>/plugins-data/dsh-xerj)
+#   dataDir: 'D:\\xerj-data'       XERJ data directory used by xerj_node start
+#   port: 9200                     port used by xerj_node start (default: the URL's port)
+#   xerjVersion: '1.0.0-rc.105'    version xerj_install downloads when none is requested
+#   extraMcpArgs: []               extra argv for `xerj mcp`
+#   disableFeedback: true          sets XERJ_DISABLE_FEEDBACK=true for the CLI/MCP server
+#   noAutostart: false             sets XERJ_NO_AUTOSTART=1 (never auto-start a local node)
+#   proxy: 'http://127.0.0.1:7890' proxy for the binary download (else HTTPS_PROXY/HTTP_PROXY)
+#   downloadBase: 'https://github.com/xerj-org/xerj/releases/download'
+#   verifyChecksum: true           verify the release .sha256 before unpacking
+#   libc: 'gnu'                    Linux asset flavour: gnu (default) or musl
+#   insecure: true                 xerj_node start uses --insecure (loopback only)
+#   nodeStartTimeoutMs: 90000      how long xerj_node start waits for the node to serve
+#
+# serverName must stay unique across live @deepseek-ai/dsh-mcp-client rows. If you previously
+# installed xerj's own `xerj-dsh` bundle, remove it first: both use serverName "xerj" and the
+# later instance fails to load.
+- insert:
+    - id: xerj-host
+      name: dsh-xerj
+      config: {}
+    - id: xerj-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: xerj
+        transport: stdio
+        command: !!js process.execPath
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+        args:
+          - '-e'
+          - |
+            const {join}=require('node:path'),fs=require('node:fs'),os=require('node:os');
+            const home=process.env.DSH_HOME&&process.env.DSH_HOME.trim()?process.env.DSH_HOME.trim():join(process.env.USERPROFILE||process.env.HOME||os.homedir(),'.dsh');
+            const root=process.env.DSH_XERJ_ROOT&&process.env.DSH_XERJ_ROOT.trim()?process.env.DSH_XERJ_ROOT.trim():join(home,'plugins-data','dsh-xerj');
+            const launcher=join(root,'mcp-launcher.cjs');
+            const pause=()=>{try{Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,100)}catch{}};
+            for(let i=0;i<100&&!fs.existsSync(launcher);i++)pause();
+            if(!fs.existsSync(launcher)){console.error('[dsh-xerj] MCP launcher missing at '+launcher+'. Reload the dsh-xerj plugin so its Host half installs it.');process.exit(2)}
+            try{require(launcher).start()}catch(e){console.error('[dsh-xerj] could not start the MCP launcher: '+((e&&(e.stack||e.message))||e));process.exit(1)}
+        toolCallTimeoutMs: 300000
+        # Without the binary (or with a node that never answers) the Harness must still boot, so
+        # a failed MCP start only means the mcp__xerj__* tools are absent; the Host tools explain
+        # and fix it. Reconnect gives an install time to land before the row gives up.
+        failOnStartupError: false
+        reconnect:
+          enabled: true
+          initialDelayMs: 1000
+          maxDelayMs: 15000
+          maxAttempts: 60

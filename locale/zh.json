@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "XERJ 搜索",
+    "description": "把本地 XERJ 搜索引擎接入 Harness：BM25、向量与混合检索、代码搜索和智能体记忆以 mcp__xerj__* MCP 工具提供，并附带下载、状态、节点与 CLI 工具，新机器不用离开 Harness 就能配好。"
+  }
+}

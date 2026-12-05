@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="XERJ for DeepSeek Harness">
+  <title>XERJ for DeepSeek Harness</title>
+  <rect width="64" height="64" rx="15" fill="#0B1220"/>
+  <g stroke="#2B3D5A" stroke-width="4" stroke-linecap="round">
+    <path d="M13 21h23"/>
+    <path d="M13 32h15"/>
+    <path d="M13 43h19"/>
+  </g>
+  <circle cx="40" cy="28" r="12" fill="#0B1220" fill-opacity="0.35" stroke="#35D6C6" stroke-width="5"/>
+  <path d="M35 35.5 L29.5 41" stroke="#35D6C6" stroke-width="5" stroke-linecap="round"/>
+  <path d="M48.5 36.5 L56 44" stroke="#35D6C6" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="40" cy="28" r="3.6" fill="#9AF6EA"/>
+</svg>
