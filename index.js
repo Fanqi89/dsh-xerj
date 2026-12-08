@@ -16,6 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { probeNode, humanBytes } from './lib/probe.mjs'
+import { approvalDeniedOutput, requestInstallApproval } from './lib/approval.mjs'
 import { installXerj, installedVersion, targetInfo, defaultVersion, pruneOldBinaries } from './lib/install.mjs'
 import { startNode, stopNode, nodeStatus, readNodeLog, findPortOwner } from './lib/node.mjs'
 import { run } from './lib/run.mjs'
@@ -215,11 +216,12 @@ function statusTool(settings) {
   }
 }
 
-function installTool(settings) {
+export function installTool(ctx, settings, deps = {}) {
+  const install = typeof deps.installBinary === 'function' ? deps.installBinary : installXerj
   return {
     name: 'xerj_install',
     description:
-      'Download and install the official XERJ binary for this machine from github.com/xerj-org/xerj releases into the plugin data directory, verifying the release SHA-256 before unpacking. The default version is pinned by the plugin (package.json xerjVersion); pass "latest" to resolve the newest GitHub release. Nothing outside the plugin data directory is modified. Downloads use curl and honour config.proxy, then HTTPS_PROXY/HTTP_PROXY, then the OS proxy setting; the 36 MB archive can take several minutes on a slow link. After installing, reload the dsh-xerj plugin if the mcp__xerj__* tools were missing.',
+      'Download and install the official XERJ binary for this machine from github.com/xerj-org/xerj releases into the plugin data directory, verifying the release SHA-256 before unpacking. A model-initiated install FIRST asks the Host user for a one-shot approval through the Harness approval seam; without an available approval channel it fails closed and downloads nothing. (The Settings page Install button is a direct user action and needs no prompt.) The default version is pinned by the plugin (package.json xerjVersion); pass "latest" to resolve the newest GitHub release. Nothing outside the plugin data directory is modified. Downloads use curl, honour config.proxy, then HTTPS_PROXY/HTTP_PROXY, then the OS proxy setting, and fall back to GitHub mirrors when direct access is slow or blocked; the 36 MB archive can take several minutes on a slow link. After installing, reload the dsh-xerj plugin if the mcp__xerj__* tools were missing.',
     parameters: {
       type: 'object',
       properties: {
@@ -229,26 +231,42 @@ function installTool(settings) {
     },
     output: {
       schema: { type: 'object' },
-      render: (_args, value) => render([
-        value.ok
-          ? `xerj ${value.version} installed at ${value.binary}${value.alreadyInstalled ? ' (already present)' : ''}`
-          : `install failed: ${value.error || 'unknown error'}`,
-        value.sha256 ? `sha256: ${value.sha256}` : '',
-        value.url ? `release: ${value.url}` : '',
-        '',
-        formatOutput('installer log', value.log.join('\n'), 4_000),
-        '',
-        value.ok
-          ? 'Next: call xerj_status, then xerj_node (action "start") if no node answers. Reload the dsh-xerj plugin when the mcp__xerj__* tools are missing.'
-          : 'Check the network/proxy (config.proxy), or install XERJ by hand from https://xerj.org/get and point binPath at it.',
-      ]),
+      render: (_args, value) => {
+        if (value && value.denied) return render([value.output || 'install not started'])
+        return render([
+          value.ok
+            ? `xerj ${value.version} installed at ${value.binary}${value.alreadyInstalled ? ' (already present)' : ''}`
+            : `install failed: ${value.error || 'unknown error'}`,
+          value.sha256 ? `sha256: ${value.sha256}` : '',
+          value.url ? `release: ${value.url}` : '',
+          '',
+          formatOutput('installer log', (value.log || []).join('\n'), 4_000),
+          '',
+          value.ok
+            ? 'Next: call xerj_status, then xerj_node (action "start") if no node answers. Reload the dsh-xerj plugin when the mcp__xerj__* tools are missing.'
+            : 'Check the network/proxy (config.proxy), or install XERJ by hand from https://xerj.org/get and point binPath at it.',
+        ])
+      },
     },
     async execute(args, exec) {
-      return installXerj(settings, {
-        version: typeof args?.version === 'string' && args.version.trim() ? args.version.trim() : undefined,
+      const requested = typeof args?.version === 'string' && args.version.trim() ? args.version.trim() : undefined
+      const version = requested || defaultVersion(settings) || 'latest'
+
+      // Consent gate: the model does not get to download and install a binary on its own. Every
+      // call asks once; only `allowed-once` proceeds, everything else fails closed before any
+      // network or filesystem work. The outcome is written to <root>/consent.log.
+      const approval = await requestInstallApproval(ctx, exec, { version, root: settings.root })
+      if (approval.outcome !== 'allowed-once') {
+        const output = approvalDeniedOutput(approval.outcome)
+        return { ok: false, denied: true, approval: approval.outcome, version: null, binary: null, log: [], output, error: output }
+      }
+
+      const result = await install(settings, {
+        version: requested,
         force: args?.force === true,
         signal: exec?.signal,
       })
+      return { ...result, approval: 'allowed-once' }
     },
   }
 }
@@ -399,7 +417,7 @@ export function apply(ctx, config) {
     console.error(`[dsh-xerj] could not prepare ${settings.root}: ${launcherError}`)
   }
 
-  const definitions = [statusTool(settings), installTool(settings), nodeTool(settings), cliTool(settings)]
+  const definitions = [statusTool(settings), installTool(ctx, settings), nodeTool(settings), cliTool(settings)]
   let toolsOn = readToolsEnabled(settings)
   let toolDisposers = []
   const registerTools = () => {

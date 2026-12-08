@@ -25,7 +25,7 @@
 | 工具 | 作用 |
 |---|---|
 | `xerj_status` | 只读的就绪报告：二进制路径 / 版本 / 安装目标、配置 URL 上节点的健康状态、用户与系统索引数量，以及明确的下一步。 |
-| `xerj_install` | 下载当前平台的官方 XERJ Release 到插件数据目录，解包前校验 Release 的 SHA-256。默认使用钉住的版本，也支持 `latest`。 |
+| `xerj_install` | 下载当前平台的官方 XERJ Release 到插件数据目录，解包前校验 Release 的 SHA-256。默认使用钉住的版本，也支持 `latest`。**模型调用时会先请求一次用户确认**（Harness 审批 seam，单次授权；被拒绝 / 取消 / 无审批通道时不会下载任何东西）；在设置页点击「安装最新版」是用户直接操作，不需要弹窗。 |
 | `xerj_node` | 本地节点的 `status` / `start` / `stop` / `logs`：`start` 执行 `xerj --insecure --detach --data-dir <dir> --port <port>`；`stop` 只结束命令行确实是 xerj 的进程（通过 `<data-dir>/node.lock.pid`）；`logs` 读取 `<data-dir>/node.log`。 |
 | `xerj_cli` | 用任意 argv 运行解析到的二进制 —— `autoindex <folder>`、`search`、`def`、`autoindex map`、`init`、`gain`、`--version` —— 并返回退出码、stdout、stderr。 |
 
@@ -41,7 +41,8 @@
 - **二进制检查 / 安装**：二进制行最右有「检查」与「安装最新版」。检查会报告系统里是否已找到
   xerj（路径、来源、版本）以及托管安装位置；只有检查确认缺失时安装按钮才可用，点击后从
   `xerj-org/xerj` 的 GitHub 最新 Release 下载对应平台包、校验 SHA-256，装到插件数据目录的
-  `bin/`，页面显示下载大小与日志尾部。
+  `bin/`，页面显示下载大小与日志尾部。设置页的点击是用户直接操作，不会弹审批；**模型调用
+  `xerj_install` 时则必须先获得一次用户确认**，拒绝 / 取消 / 审批通道不可用时下载不会开始。
 - **嵌入后端**：`auto` / `lexical` / `neural` / `proxy`。切换会重启节点；页面会明确提示现有
   向量索引必须重建，因为 `--embed-mode` 不会重新嵌入已有索引。
 - **索引工作区**：自动填入当前工作区，接受一个目录加一个索引前缀，执行
@@ -95,7 +96,7 @@ dsh plugin --profile desktop add link:C:/Users/you/Desktop/dsh-xerj
 ## 首次使用
 
 1. `xerj_status` —— 明确告诉你还缺什么。
-2. `xerj_install` —— 把钉住版本的官方二进制下载到
+2. `xerj_install` —— 会先请求一次用户确认；同意后把钉住版本的官方二进制下载到
    `<DSH_HOME>/plugins-data/dsh-xerj/bin/`，校验 SHA-256，并打印 `xerj --version`。
 3. 如果工具列表里还没有 `mcp__xerj__*`，重新加载插件（MCP 行之前在等二进制）。
 4. `xerj_node`，`action: "start"` —— 用插件自己的数据目录
@@ -160,6 +161,11 @@ dsh plugin --profile desktop add link:C:/Users/you/Desktop/dsh-xerj
 
 ## 安全说明
 
+- **模型不能擅自下载安装二进制。** `xerj_install` 在模型触发时会调用 Harness 的审批 seam
+  （`ctx.approval.request`）请求一次单次授权，只有 `allowed-once` 才继续；服务缺失、没有
+  agent、用户拒绝 / 取消或审批返回异常时一律失败关闭，不发起网络请求、不写任何文件。每次
+  询问与结果都追加到 `<root>/consent.log`（JSONL，0600）。设置页的安装按钮是用户点击，
+  不经过这条审批；如果当前会话的审批策略是 `never`，请从设置页安装。
 - **`--insecure` 是一条信任边界。** 它关闭认证，因此任何能连上该端口的人都能读取和删除所有
   索引以及 `/_memory` 命名空间。XERJ 只监听 `127.0.0.1`，插件也不会绑定任何非回环地址。
 - **DSH 会从子进程环境中清理形似凭据的环境变量**，所以在 shell 里 export 的 `XERJ_AUTH`

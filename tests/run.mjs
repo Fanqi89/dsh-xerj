@@ -14,6 +14,8 @@ import { targetInfo, defaultVersion, downloadMirrorBases } from '../lib/install.
 import { humanBytes, parseSize } from '../lib/probe.mjs'
 import { createUiApi, defaultPrefix, intendedBinaryPath, isInside, makeGuard, readToolsEnabled, sanitizePrefix, validateFolder } from '../lib/ui.mjs'
 import { compareVersions, parseVersion } from '../lib/update.mjs'
+import { installTool } from '../index.js'
+import { APPROVAL_OUTCOMES, INSTALL_TOOL_NAME, consentLogFile } from '../lib/approval.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tests = []
@@ -371,6 +373,68 @@ test('GitHub download mirrors are configurable and tried before a blocked direct
   assert.ok(bases.some((base) => base.includes('gh-proxy.com')), 'the built-in mirrors must stay available')
   const settings = normalizeConfig({ downloadMirrors: ['https://mirror.example', ''] })
   assert.deepEqual(settings.downloadMirrors, ['https://mirror.example'])
+})
+
+test('xerj_install asks for one-shot approval and only allowed-once reaches the download', async () => {
+  assert.deepEqual(APPROVAL_OUTCOMES, ['allowed-once', 'rejected', 'cancelled', 'unavailable'])
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-xerj-approval-'))
+  let calls = 0
+  let seen = null
+  const ctx = {
+    get: (name) => name === 'approval'
+      ? { request: async (req) => { seen = req; return 'allowed-once' } }
+      : undefined,
+  }
+  const tool = installTool(ctx, normalizeConfig({ root }), {
+    installBinary: async () => {
+      calls += 1
+      return { ok: true, version: '1.0.0-rc.105', binary: path.join(root, 'bin', EXE), log: ['installed'] }
+    },
+  })
+  const result = await tool.execute({ version: '1.0.0-rc.105' }, { agent: { session: {} }, callId: 'call-42' })
+  assert.equal(calls, 1)
+  assert.equal(result.approval, 'allowed-once')
+  assert.equal(seen.toolName, INSTALL_TOOL_NAME)
+  assert.equal(seen.callId, 'call-42')
+  assert.match(seen.reason, /1\.0\.0-rc\.105/)
+  assert.ok(seen.reason.includes(path.join(root, 'bin')))
+  const log = fs.readFileSync(consentLogFile(root), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  assert.equal(log.length, 1)
+  assert.equal(log[0].tool, INSTALL_TOOL_NAME)
+  assert.equal(log[0].outcome, 'allowed-once')
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('every non-grant or broken approval channel fails closed before any download', async () => {
+  const cases = [
+    ['rejected', { request: async () => 'rejected' }, { agent: {} }, 'rejected'],
+    ['cancelled', { request: async () => 'cancelled' }, { agent: {} }, 'cancelled'],
+    ['unavailable', { request: async () => 'unavailable' }, { agent: {} }, 'unavailable'],
+    ['rogue', { request: async () => 'allow-always' }, { agent: {} }, 'unavailable'],
+    ['throwing', { request: async () => { throw new Error('no open turn') } }, { agent: {} }, 'unavailable'],
+    ['no-agent', { request: async () => 'allowed-once' }, {}, 'unavailable'],
+    ['no-service', undefined, { agent: {} }, 'unavailable'],
+  ]
+  for (const [label, approval, exec, expected] of cases) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `dsh-xerj-approval-${label}-`))
+    let calls = 0
+    const ctx = { get: (name) => (name === 'approval' ? approval : undefined) }
+    const tool = installTool(ctx, normalizeConfig({ root }), {
+      installBinary: async () => { calls += 1; return { ok: true, log: [] } },
+    })
+    const result = await tool.execute({}, exec)
+    assert.equal(calls, 0, label)
+    assert.equal(result.ok, false, label)
+    assert.equal(result.denied, true, label)
+    assert.equal(result.approval, expected, label)
+    assert.match(result.output, /not started|blocked/i, label)
+    if (expected === 'rejected' || expected === 'unavailable') {
+      assert.match(result.output, /Settings → dsh-xerj/, label)
+    }
+    const log = fs.readFileSync(consentLogFile(root), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    assert.equal(log[0].outcome, expected, label)
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })
 
 let failures = 0

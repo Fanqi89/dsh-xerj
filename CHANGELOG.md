@@ -3,6 +3,24 @@
 All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
 `MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
 
+## [v0.5.0] - 2026-12-08
+
+Model-initiated binary installs now require one-shot Host approval.
+
+### Added
+
+- **Consent gate for `xerj_install`.** When the model triggers the tool, the plugin first calls the
+  Harness approval seam (`ctx.approval.request`) with a reason naming the release version and the
+  exact install directory. Only `allowed-once` proceeds; a rejection, cancellation, a missing
+  approval service/agent, a throwing answerer, an aborted call or an unknown outcome all fail
+  closed **before** any network or filesystem work. Every ask/outcome pair is appended to
+  `<root>/consent.log` (JSONL, 0600).
+- `lib/approval.mjs` with `requestInstallApproval` / `approvalDeniedOutput` and unit tests covering
+  the allowed path, every non-grant, a rogue answerer, a throwing seam, a missing service and an
+  agent-less call.
+- The Settings page's **安装最新版 / Install latest** button remains a direct user action: a click
+  does not prompt, and sessions whose approval policy is `never` are told to use that button.
+
 ## [v0.4.1] - 2026-12-05
 
 One-click install now survives slow or blocked GitHub access.
