@@ -59,8 +59,12 @@
 - 右上角 **中文 / English** 切换（首次打开跟随浏览器语言）。
 
 设置页通过 `/dsh-xerj/api/*` 下的一组同源小 API 与 Host 通信。这些路由只接受回环地址、
-做了来源校验，并且在 Harness 提供 `connection.requestRejection` 时要求当前浏览器会话 ——
-未认证请求会返回 401。`xerj_node` 和 `xerj_cli` 仍然是 agent 侧操作同一批能力的入口。
+做了来源校验，并且**要求一个能被 DSH 确认的会话**：当前 DSH 走路由级 `auth`
+（`webserver/authorize`），旧版 DSH 走 `connection.requestRejection`；两条线之外还在 handler
+里做一次正向确认（`connection.admit` → `connection.authentication` → `requestRejection`）。
+**只要 DSH 无法确认调用者的会话，请求就直接 401，不给任何操作机会**——包括设置页的安装接口，
+它不会为无法确认身份的调用者开始下载。`xerj_node` 和 `xerj_cli` 仍然是 agent 侧操作同一批
+能力的入口。
 
 ## 环境要求
 

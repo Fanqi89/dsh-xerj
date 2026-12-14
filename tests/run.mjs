@@ -13,6 +13,7 @@ import { EXE, binaryCandidates, normalizeConfig, resolveBinary, runtimeConfig } 
 import { targetInfo, defaultVersion, downloadMirrorBases } from '../lib/install.mjs'
 import { humanBytes, parseSize } from '../lib/probe.mjs'
 import { createUiApi, defaultPrefix, intendedBinaryPath, isInside, makeGuard, readToolsEnabled, sanitizePrefix, validateFolder } from '../lib/ui.mjs'
+import { confirmDshSession, sessionProbe } from '../lib/session.mjs'
 import { compareVersions, parseVersion } from '../lib/update.mjs'
 import { installTool } from '../index.js'
 import { APPROVAL_OUTCOMES, INSTALL_TOOL_NAME, consentLogFile } from '../lib/approval.mjs'
@@ -218,7 +219,8 @@ test('Elasticsearch size strings convert without NaN', () => {
 
 test('settings API guard refuses non-loopback hosts and anonymous sessions', () => {
   const makeRes = () => ({ statusCode: 0, body: '', setHeader() {}, end(value) { this.body = value } })
-  const guard = makeGuard({ get: () => ({ requestRejection: () => 401 }) })
+  const peer = { id: 'peer-1', signal: { aborted: false } }
+  const guard = makeGuard({ get: () => ({ admit: () => ({ rejection: 401 }) }) })
   let res = makeRes()
   assert.equal(guard({ headers: { host: 'evil.example' } }, res), false)
   assert.equal(res.statusCode, 403)
@@ -226,12 +228,54 @@ test('settings API guard refuses non-loopback hosts and anonymous sessions', () 
   assert.equal(guard({ headers: { host: '127.0.0.1:52024' } }, res), false)
   assert.equal(res.statusCode, 401)
 
-  const open = makeGuard({ get: () => undefined })
+  const open = makeGuard({ get: () => ({ admit: () => ({ peer }) }) })
   res = makeRes()
   assert.equal(open({ headers: { host: '127.0.0.1:52024', origin: 'http://127.0.0.1:52024' } }, res), true)
   res = makeRes()
   assert.equal(open({ headers: { host: 'localhost:1', origin: 'https://evil.example' } }, res), false)
   assert.equal(res.statusCode, 403)
+})
+
+test('a request with no confirmable DSH session is refused, never let through', () => {
+  // The maintainer's requirement: the settings-page install interface must answer "no" when DSH
+  // cannot verify the session, instead of assuming the caller is trusted.
+  const makeRes = () => ({ statusCode: 0, body: '', setHeader() {}, end(value) { this.body = value } })
+  const cases = [
+    ['no connection service', undefined],
+    ['hook throws', { admit: () => { throw new Error('boom') } }],
+    ['credential rejected', { admit: () => ({ rejection: 401 }) }],
+    ['no peer', { admit: () => ({}) }],
+    ['peer already aborted', { admit: () => ({ peer: { signal: { aborted: true } } }) }],
+    ['unknown rejection', { requestRejection: () => 418 }],
+  ]
+  for (const [label, connection] of cases) {
+    const guard = makeGuard({ get: () => connection })
+    const res = makeRes()
+    assert.equal(guard({ headers: { host: '127.0.0.1:52024' } }, res), false, label)
+    assert.equal(res.statusCode, 401, label)
+    assert.match(String(res.body), /could not be confirmed/, label)
+  }
+})
+
+test('session confirmation accepts exactly the DSH admission mechanisms, in order', () => {
+  const req = { headers: { host: '127.0.0.1:1', cookie: 'x=1' } }
+  const peer = { signal: { aborted: false } }
+  assert.equal(confirmDshSession({ admit: () => ({ peer }) }, req).confirmed, true)
+  assert.equal(confirmDshSession({ admit: () => ({ peer }) }, req).via, 'connection.admit')
+  // Current DSH: a source-policy 403 from admit() still lets the credential registry answer.
+  const both = {
+    admit: () => ({ rejection: 403 }),
+    authentication: { authenticate: () => ({ peer }) },
+  }
+  assert.equal(confirmDshSession(both, req).via, 'connection.authentication')
+  // Old line: requestRejection() returning undefined is "admitted".
+  assert.equal(confirmDshSession({ requestRejection: () => undefined }, req).confirmed, true)
+  assert.equal(confirmDshSession({ requestRejection: () => 401 }, req).confirmed, false)
+  // Nothing usable, or a peer without a live signal, refuses.
+  assert.equal(confirmDshSession(undefined, req).confirmed, false)
+  assert.equal(confirmDshSession({ admit: () => ({ peer: {} }) }, req).confirmed, false)
+  assert.deepEqual(sessionProbe({ admit() {} }), { available: true, mechanisms: ['connection.admit'] })
+  assert.deepEqual(sessionProbe(undefined), { available: false, mechanisms: [] })
 })
 
 test('client half registers the settings section with the expected identity', async () => {

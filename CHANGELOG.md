@@ -3,6 +3,25 @@
 All notable changes to `dsh-xerj`. The format follows Keep a Changelog; versions use
 `MAJOR.MINOR.PATCH` and released versions get an annotated tag and a GitHub release.
 
+## [v0.6.0] - 2026-12-14
+
+The settings-page install interface now refuses any request whose DSH session cannot be verified.
+
+### Fixed
+
+- **Management routes fall closed on DSH session confirmation.** Every `/dsh-xerj/api/*` route now
+  confirms the caller through the DSH connection service (`connection.admit` → the credential
+  registry → the legacy `requestRejection` hook) before the handler runs. When none of those can
+  establish a live session — an absent hook, a rejected credential, an aborted peer, or a throwing
+  verifier — the answer is `401` and nothing happens. That covers the install interface: it cannot
+  start a download for a caller DSH cannot identify.
+- Routes also declare the current DSH's route-level `auth` policy (`webserver/authorize`), with a
+  fallback registration for carriers that ignore the key. The in-handler confirmation is what keeps
+  the old lines honest, where `requestRejection` may be missing altogether (previously the guard
+  treated "no hook" as admitted).
+- `GET /dsh-xerj/api/status` reports the available session mechanisms (`auth.session`) for
+  diagnostics.
+
 ## [v0.5.0] - 2026-12-08
 
 Model-initiated binary installs now require one-shot Host approval.

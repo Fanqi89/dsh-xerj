@@ -21,6 +21,7 @@ import { installXerj, installedVersion, targetInfo, defaultVersion, pruneOldBina
 import { startNode, stopNode, nodeStatus, readNodeLog, findPortOwner } from './lib/node.mjs'
 import { run } from './lib/run.mjs'
 import { createUiApi, makeGuard, readToolsEnabled, ROUTES, EMBED_MODES } from './lib/ui.mjs'
+import { safeRouteAuth } from './lib/session.mjs'
 import {
   EXE,
   SERVER_NAME,
@@ -461,17 +462,22 @@ export function apply(ctx, config) {
       setHostTools,
     })
     const guard = makeGuard(ctx)
+    // Route-level DSH session policy (current DSH decides it in `webserver/authorize`). Older
+    // carriers ignore the unknown `auth` key; the guard's own session confirmation still runs, so
+    // an unauthenticated caller is refused on every DSH line.
+    const route = (routePath) => {
+      const base = { kind: 'exact', path: routePath, handler: (req, res) => {
+        if (!guard(req, res)) return
+        void api.dispatch(routePath, req, res)
+      } }
+      try {
+        return webCtx.webServer.register({ ...base, auth: safeRouteAuth })
+      } catch {
+        return webCtx.webServer.register(base)
+      }
+    }
     webCtx.effect(() => {
-      const disposers = Object.values(ROUTES).map((routePath) =>
-        webCtx.webServer.register({
-          kind: 'exact',
-          path: routePath,
-          handler: (req, res) => {
-            if (!guard(req, res)) return
-            void api.dispatch(routePath, req, res)
-          },
-        }),
-      )
+      const disposers = Object.values(ROUTES).map((routePath) => route(routePath))
       return () => {
         for (const dispose of disposers) {
           try {
